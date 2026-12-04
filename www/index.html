@@ -217,9 +217,31 @@ h2 button.on{background:var(--sel);border-color:var(--sel);color:#fff}
 .listening i{width:8px;height:8px;border-radius:50%;background:var(--sel-text);animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.3}}
 
+/* buttons tab: OBS's dock buttons (Advanced Scene Switcher macros). Actions, not sources: big text keys, no
+   pictures, so they never get mistaken for scenes. Feedback shows on the key itself (running, then done). */
+.dkeys{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--gap)}
+@media (min-width:480px){.dkeys{grid-template-columns:repeat(3,1fr)}}
+.dkey{min-height:76px;padding:10px 12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:6px;text-align:left;font-weight:700;font-size:14px;line-height:1.2;word-break:break-word;border-width:2px;position:relative;overflow:hidden}
+.dkey .ds{font-size:11px;font-weight:600;color:var(--dim);display:flex;align-items:center;gap:5px;min-height:14px}
+.dkey .ds svg{width:13px;height:13px}
+.dkey.run{border-color:var(--sel);background:var(--sel-dim)}
+.dkey.run .ds{color:var(--sel-text)}
+.dkey.run::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:40%;background:var(--sel);animation:dkrun .9s ease-in-out infinite}
+@keyframes dkrun{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+.dkey.ok{border-color:var(--pvw)}.dkey.ok .ds{color:var(--pvw)}
+.dkey.paused{border-style:dashed}.dkey.paused .ds{color:var(--warn)}
+.dgroup+.dgroup{margin-top:4px}
+.dkey.all{border-style:dashed;background:transparent;color:var(--dim)}
+/* rows on the Buttons list page */
+.dico{width:40px;height:40px;flex:none;border-radius:8px;background:var(--key);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--dim)}
+.dico svg{width:18px;height:18px}
+.srow.run .dico{border-color:var(--sel);color:var(--sel-text)}.srow.run .suse small{color:var(--sel-text)}
+.srow.ok .dico{border-color:var(--pvw);color:var(--pvw)}.srow.ok .suse small{color:var(--pvw)}
+.srow .suse small.pz{color:var(--warn)}
+
 /* bottom tabs */
 nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--panel);border-top:1px solid var(--line);padding-bottom:var(--safe-b)}
-nav .wrap{display:grid;grid-template-columns:repeat(3,1fr);height:60px;padding:0}
+nav .wrap{display:grid;grid-template-columns:repeat(var(--tabs,3),1fr);height:60px;padding:0}
 nav button{background:none;border:none;border-radius:0;color:var(--dim);font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px}
 nav button:active{background:none}
 nav button svg{width:22px;height:22px}
@@ -336,7 +358,7 @@ details.hand summary::before{content:"▸ "}details.hand[open] summary::before{c
 .srow.pgm .sth{outline-color:var(--pgm)}.srow.pvw .sth{outline-color:var(--pvw)}
 .star{width:48px;height:48px;flex:none;display:flex;align-items:center;justify-content:center;background:transparent;border:0;color:var(--dim);padding:0}
 .star svg{width:20px;height:20px}.star.on{color:var(--warn)}
-@media (prefers-reduced-motion:reduce){.page,.chip,#cams .ind{transition:none}.listening i{animation:none}}
+@media (prefers-reduced-motion:reduce){.page,.chip,#cams .ind{transition:none}.listening i,.dkey.run::after{animation:none}}
 </style>
 </head>
 <body>
@@ -409,12 +431,20 @@ details.hand summary::before{content:"▸ "}details.hand[open] summary::before{c
     <div id="audio"></div>
     <p class="note" id="listenNote" hidden>Listen plays the sources whose headphones are lit. Each headphone button switches that source's monitoring in OBS.</p>
   </div>
+
+  <!-- BUTTONS (OBS dock buttons) -->
+  <div class="tab" id="tabButtons">
+    <h2><span>Buttons</span><button id="btnDockFav"></button></h2>
+    <div id="dock"></div>
+    <p class="note">The same buttons as the docks in OBS. Add or change them in OBS: Advanced Scene Switcher › a macro › Dock options.</p>
+  </div>
 </main>
 
 <nav><div class="wrap">
   <button class="sel" data-tab="tabLive"><i class="ic" data-i="switcher"></i>Switcher</button>
   <button data-tab="tabCam"><i class="ic" data-i="camera"></i>Camera</button>
   <button data-tab="tabAudio"><i class="ic" data-i="mixer"></i>Audio</button>
+  <button data-tab="tabButtons" id="navButtons" hidden><i class="ic" data-i="bolt"></i>Buttons</button>
 </div></nav>
 
 <div class="menu" id="menu" hidden></div>
@@ -539,6 +569,9 @@ const ICON={
   power:svgI('<path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10"/>'),
   volOff:svgI('<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/>'),
   presets:svgI('<rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'),
+  bolt:svgI('<path d="M13 2L4.5 13.5H12L11 22l8.5-11.5H12z"/>'),
+  check:svgI('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  pause:svgI('<path d="M9 5v14M15 5v14"/>'),
 };
 document.querySelectorAll("[data-i]").forEach(e=>{e.innerHTML=ICON[e.dataset.i]||""});
 const store={get(k,d){try{const v=localStorage.getItem("obsr."+k);return v===null?d:JSON.parse(v)}catch{return d}},
@@ -632,7 +665,7 @@ async function startObs(force){
   catch(e){toast(e.message,true)}};
 
 async function loadAll(){
-  await Promise.all([loadScenes(),loadOutputs(),loadAudio(),loadDevices(),loadTransitions(),loadAss()]).catch(fail);
+  await Promise.all([loadScenes(),loadOutputs(),loadAudio(),loadDevices(),loadTransitions(),loadAss(),loadDock()]).catch(fail);
 }
 obs.on("CurrentSceneCollectionChanged",()=>loadAll());
 
@@ -875,6 +908,80 @@ function toggleAss(){
 obs.on("VendorEvent",d=>{if(d.vendorName===ASS&&/^AdvancedSceneSwitcher(Started|Stopped)$/.test(d.eventType)){S.ass=d.eventType.endsWith("Started");if(!$("menu").hidden)renderMenu()}});
 setInterval(()=>{if(obs.ready&&!document.hidden&&S.ass!==null)loadAss()},10000);  // in case an event was missed
 
+/* ---------- Buttons: OBS's dock buttons ----------
+   The custom buttons docked in OBS are Advanced Scene Switcher macros with a dock Run button. obs-websocket can't
+   list them, so the server on the OBS PC reads them from the scene collection file (/api/dock-buttons); a tap runs
+   the macro through the plugin's own websocket request, exactly as its Run button in OBS does. The Buttons tab only
+   appears when the collection has some. */
+S.dock=[];
+async function loadDock(){
+  let list=[];
+  try{const {currentSceneCollectionName:c}=await obs.call("GetSceneCollectionList");S.dockColl=c;
+    const r=await fetch("/api/dock-buttons?collection="+encodeURIComponent(c),{cache:"no-store"});
+    if(r.ok)list=(await r.json()).buttons||[]}catch{}
+  const same=JSON.stringify(list)===JSON.stringify(S.dock);S.dock=list;
+  const has=list.length>0;$("navButtons").hidden=!has;
+  document.querySelector("nav .wrap").style.setProperty("--tabs",has?4:3);
+  if(!has&&S.tab==="tabButtons")document.querySelector('nav [data-tab="tabLive"]').click();
+  const favWas=JSON.stringify([...S.dockFav]);await loadDockFavs();
+  if(!same||favWas!==JSON.stringify([...S.dockFav])){renderDock();if(pageState.pg2==="dock")openDock()}}
+/* Favourites, as on the Switcher: starred buttons are the only keys on the tab (the rest stay one tap away under
+   "All buttons"). Saved in OBS (obs-websocket persistent data) per scene collection, so every phone shows the same. */
+const DOCKFAVS={realm:"OBS_WEBSOCKET_DATA_REALM_PROFILE",slotName:"obs-remote.dock-favourites"};
+S.dockFav=new Set();
+async function loadDockFavs(){
+  const r=await obs.call("GetPersistentData",DOCKFAVS).catch(()=>null);
+  S.dockFavAll=r?.slotValue&&typeof r.slotValue==="object"?r.slotValue:{};
+  S.dockFav=new Set(S.dockFavAll[S.dockColl]||[])}
+function saveDockFavs(){S.dockFavAll={...(S.dockFavAll||{}),[S.dockColl]:S.dock.map(b=>b.macro).filter(n=>S.dockFav.has(n))};
+  return obs.call("SetPersistentData",{...DOCKFAVS,slotValue:S.dockFavAll}).catch(fail)}
+const dockStarred=()=>S.dock.filter(b=>S.dockFav.has(b.macro));
+function renderDock(){
+  const starred=dockStarred(),vis=starred.length?starred:S.dock;
+  const groups=[];for(const b of vis){let g=groups.find(x=>x.name===b.group);if(!g)groups.push(g={name:b.group,items:[]});g.items.push(b)}
+  // buttons outside any group sit under the tab's own heading; macro groups and shared docks get theirs
+  // with favourites, an "All buttons" key closes the last grid (as "All scenes" does on the Switcher)
+  const all=starred.length?`<button class="dkey all" data-all><span>All buttons</span><span class="ds">${S.dock.length} in OBS</span></button>`:"";
+  $("dock").innerHTML=S.dock.length?groups.map((g,i)=>`<div class="dgroup">${g.name?`<h2><span>${esc(g.name)}</span></h2>`:i?"<h2><span>Other</span></h2>":""}
+    <div class="dkeys">${g.items.map(b=>`<button class="dkey${b.paused?" paused":""}" data-macro="${esc(b.macro)}"><span>${esc(b.text)}</span><span class="ds">${b.paused?ICON.pause+"Macro paused":""}</span></button>`).join("")}${i===groups.length-1?all:""}</div></div>`).join("")
+    :`<div class="empty">${obs.ready?"No dock buttons in this scene collection.":"Not connected to OBS."}</div>`;
+  $("btnDockFav").innerHTML=(starred.length?ICON.starOn:ICON.star)+(starred.length?`${starred.length} favourites`:"Pick favourites");
+  $("btnDockFav").hidden=S.dock.length<2}
+// Runs a dock button's macro. show(state) paints its progress on whatever was tapped: "run", "ok", or "" (back to rest).
+const dockBusy=new Set();
+async function runDock(n,show){
+  if(dockBusy.has(n))return;dockBusy.add(n);buzz(20);show("run");const t0=performance.now();
+  try{await obs.call("CallVendorRequest",{vendorName:ASS,requestType:"AdvancedSceneSwitcherRunMacro",requestData:{name:n}});
+    await sleep(Math.max(0,350-(performance.now()-t0)));  // long enough to see it happen
+    show("ok")}
+  catch(err){show("");fail(err.code===600?new Error("Advanced Scene Switcher isn't loaded in OBS"):err)}
+  finally{dockBusy.delete(n)}
+  setTimeout(()=>{if(!dockBusy.has(n))show("")},1600)}
+$("dock").addEventListener("click",e=>{if(e.target.closest("[data-all]"))return openDock();
+  const b=e.target.closest("[data-macro]");if(!b)return;
+  const ds=b.querySelector(".ds"),was=ds.innerHTML,base=b.className.replace(/ (run|ok)\b/g,"");
+  runDock(b.dataset.macro,st=>{b.className=base+(st?" "+st:"");ds.innerHTML=st==="run"?"Running…":st==="ok"?ICON.check+"Done":was})});
+$("btnDockFav").onclick=()=>openDock();
+/* Buttons page: every dock button, with search. Tap a row to run it (the page stays open, so several can be run);
+   star it to make it a key on the tab. */
+function openDock(){
+  const nf=dockStarred().length,typed=pageState.pg2==="dock"?$("findDock")?.value||"":"";
+  page("pg2","dock","Buttons",`<input class="find" id="findDock" placeholder="Find a button" autocomplete="off" aria-label="Find a button">
+    <div class="list" id="dockList">${S.dock.map(b=>{const f=S.dockFav.has(b.macro),sub=b.paused?"Macro paused":b.group;
+      return `<div class="srow" data-name="${esc((b.text+" "+b.group).toLowerCase())}"><button class="suse" data-run="${esc(b.macro)}"><span class="dico">${ICON.bolt}</span><span class="grow">${esc(b.text)}<small class="${b.paused?"pz":""}" data-sub="${esc(sub)}">${esc(sub)}</small></span></button><button class="star${f?" on":""}" data-star="${esc(b.macro)}" aria-label="Favourite ${esc(b.text)}" aria-pressed="${f}">${f?ICON.starOn:ICON.star}</button></div>`}).join("")}</div>
+    <div class="foot">${nf?`${nf} starred: only these are keys on the Buttons tab. Saved in OBS for every phone.`:"Nothing starred: every button is a key on the Buttons tab. Star a few to keep it short. Saved in OBS for every phone."}</div>`,
+  {act:nf?`<button class="act" id="clearDockFav">Clear stars</button>`:"",bind:el=>{
+    const q=$("findDock");q.oninput=()=>{const s=q.value.toLowerCase();el.querySelectorAll(".srow").forEach(r=>r.hidden=!r.dataset.name.includes(s))};
+    if(typed){q.value=typed;q.oninput()}
+    if($("clearDockFav"))$("clearDockFav").onclick=()=>{buzz();S.dockFav.clear();saveDockFavs();renderDock();openDock()};
+    $("dockList").onclick=e=>{const u=e.target.closest("[data-run]"),f=e.target.closest("[data-star]");
+      if(f){buzz();const n=f.dataset.star;S.dockFav.has(n)?S.dockFav.delete(n):S.dockFav.add(n);saveDockFavs();renderDock();openDock();return}
+      if(!u)return;const row=u.parentElement,sm=u.querySelector("small"),rest=sm.dataset.sub;
+      runDock(u.dataset.run,st=>{row.classList.toggle("run",st==="run");row.classList.toggle("ok",st==="ok");
+        sm.textContent=st==="run"?"Running…":st==="ok"?"Done":rest})}}})}
+// edits in OBS reach the collection file when OBS saves it: look again while the tab is open
+setInterval(()=>{if(obs.ready&&!document.hidden&&S.tab==="tabButtons")loadDock()},15000);
+
 /* ---------- audio ---------- */
 async function loadAudio(){
   const [{inputs},special]=await Promise.all([obs.call("GetInputList"),obs.call("GetSpecialInputs")]);
@@ -975,7 +1082,7 @@ async function frame(src,imgId,w,q,still){
 }
 async function shotLoop(){
   for(;;){
-    if(!obs.ready||document.hidden||S.tab==="tabAudio"){await sleep(300);continue}
+    if(!obs.ready||document.hidden||(S.tab!=="tabLive"&&S.tab!=="tabCam")){await sleep(300);continue}
     const t0=performance.now();
     if(S.tab==="tabLive")await Promise.all([frame(S.program,"imgPgm",480,55),S.studio&&frame(S.preview,"imgPvw",480,55)]);
     else{const d=curDev();if(d){const src=picOf(d);await frame(src,"imgCam",640,62,()=>S.tab==="tabCam"&&picOf(curDev())===src)}else await sleep(300)}
@@ -1403,6 +1510,7 @@ document.querySelectorAll("nav [data-tab]").forEach(b=>b.onclick=()=>{
   if(S.tab==="tabCam")requestAnimationFrame(()=>{camInd();camFade();camNudge();camWake()});
   if(S.tab==="tabLive")loadSceneThumbs();
   if(S.tab==="tabAudio"&&obs.ready)loadMixerHidden().then(renderAudio);
+  if(S.tab==="tabButtons"&&obs.ready)loadDock();
   window.scrollTo(0,0)});
 
 /* ---------- ⋮ menu: stats, scene switcher, refresh camera, settings ---------- */
@@ -1435,7 +1543,7 @@ function page(id,kind,title,body,{back=true,act="",bind}={}){
   bind&&bind(el)}
 function closePage(id){$(id).classList.remove("show");pageState[id]=null;if(id==="pg2"&&pageState.pg1==="settings")openSettings()}
 // (the Connection page isn't redrawn: that would wipe a password half typed in)
-function renderPageIfOpen(){if(pageState.pg1==="settings")openSettings();if(pageState.pg2==="scenes")openScenes()}
+function renderPageIfOpen(){if(pageState.pg1==="settings")openSettings();if(pageState.pg2==="scenes")openScenes();if(pageState.pg2==="dock")openDock()}
 // Escape / the phone's back gesture on a page closes it
 addEventListener("keydown",e=>{if(e.key!=="Escape")return;if(!$("menu").hidden)return closeMenu();
   if($("scrim").classList.contains("show")&&!$("scrim").dataset.lock)return $("scrim").classList.remove("show");

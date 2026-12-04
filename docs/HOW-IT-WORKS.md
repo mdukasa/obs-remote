@@ -7,7 +7,7 @@ phone browser ──http :8765──▶ server.py (the page, plus a few /api/ ca
 ```
 
 - `server.py` is a Python standard-library web server. It serves `www/` with `Cache-Control: no-store`, so phones always get the latest page.
-  Everything else the page needs from the OBS PC goes through small `/api/` calls: updates, auto-fix status, mixer-hidden sources, Listen and Start OBS.
+  Everything else the page needs from the OBS PC goes through small `/api/` calls: updates, auto-fix status, mixer-hidden sources, dock buttons, Listen and Start OBS.
   OBS itself is controlled by the phone directly over obs-websocket.
   Port: first argument, else `OBS_REMOTE_PORT`, else 8765.
   On Windows it binds without `SO_REUSEADDR`, which there would let it share a port another program already listens on (that program then gets the requests). It also checks that nothing answers on 127.0.0.1 first, and otherwise exits saying the port is taken.
@@ -25,13 +25,20 @@ phone browser ──http :8765──▶ server.py (the page, plus a few /api/ ca
 ## Pictures
 Monitors call `GetSourceScreenshot` back to back, with one request in flight per monitor, so slow Wi-Fi lowers the frame rate instead of adding delay.
 In testing a frame cost OBS about 8 ms, and 25 fps caused no skipped render frames.
-The Switcher's preview and program use 480 px JPEGs; the Camera tab uses 640 px. The rate follows Settings → *Picture* (25, 10 or 2 fps), and nothing is fetched on the Audio tab.
+The Switcher's preview and program use 480 px JPEGs; the Camera tab uses 640 px. The rate follows Settings → *Picture* (25, 10 or 2 fps), and nothing is fetched on the Audio or Buttons tab.
 
 **Scene keys** show 192 px screenshots of each scene. They're taken one at a time while the Switcher is open, and again just after a scene is tapped. The program and preview keys reuse the monitor pictures (at most twice a second) instead of asking again.
 
 **Favourite scenes** are saved in OBS with `SetPersistentData` (profile realm, slot `obs-remote.favourites`, `{collection name: [scene, …]}`), so every phone shows the same keys. With none starred, every scene is a key. Renaming a scene collection starts it with no favourites.
 
 **CUT** sets OBS's Cut transition (`GetSceneTransitionList`, kind `cut_transition`), sends `TriggerStudioModeTransition`, then puts the chosen transition back. **TAKE** uses the chosen transition as it is.
+
+## Buttons (OBS dock buttons)
+OBS's custom dock buttons are Advanced Scene Switcher macros with *Dock options → Run button* ticked. obs-websocket can't list them, so the server reads them from the scene collection file (`/api/dock-buttons?collection=…`): each macro's `dockSettings` gives the button text, and macro groups or a shared dock window become headings. The file is re-read when OBS saves it; the tab looks again every 15 seconds while it's open.
+
+A tap sends `CallVendorRequest` to vendor `AdvancedSceneSwitcher`, request `AdvancedSceneSwitcherRunMacro`, `{name: <macro>}`, which runs the macro's actions as its Run button does. The Buttons tab is hidden when the collection has no such buttons.
+
+**Favourite buttons** are saved like favourite scenes: profile realm, slot `obs-remote.dock-favourites`, `{collection name: [macro, …]}`.
 
 ## Audio meters
 The page subscribes to `InputVolumeMeters` (about 20 per second, about 9 KB/s) once, at login, and ignores them while the Audio tab isn't on screen.

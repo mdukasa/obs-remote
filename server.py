@@ -171,31 +171,62 @@ def install_update(tag=None):
 
 
 SCENES_DIR = os.path.join(os.environ.get("APPDATA", ""), "obs-studio", "basic", "scenes")
-_mixer = {}  # path -> (mtime, collection name, hidden source names)
+_files = {}  # path -> (mtime, collection name, {"hidden": [...], "buttons": [...]})
+
+
+def _collection_info(collection):
+    """What the app needs from a scene collection file that obs-websocket doesn't expose. OBS rewrites the file
+    whenever it saves the collection; each file is parsed again only when it has changed."""
+    try:
+        files = [os.path.join(SCENES_DIR, f) for f in os.listdir(SCENES_DIR) if f.lower().endswith(".json")]
+    except OSError:
+        return {}
+    for path in files:
+        try:
+            mtime = os.path.getmtime(path)
+            if path not in _files or _files[path][0] != mtime:
+                with open(path, encoding="utf-8") as f:
+                    d = json.load(f)
+                hidden = [s.get("name") for s in d.get("sources", [])
+                          if (s.get("private_settings") or {}).get("mixer_hidden")]
+                _files[path] = (mtime, d.get("name"), {"hidden": hidden, "buttons": _dock_buttons(d)})
+            if _files[path][1] == collection:
+                return _files[path][2]
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue
+    return {}
+
+
+def _dock_buttons(d):
+    """Advanced Scene Switcher macros with a dock Run button (macro > Dock options in OBS), in the plugin's own
+    order: [{"macro", "text", "group", "paused"}]. "group" is the macro group the macro sits in, or the shared dock
+    window it was put in, so the phone can lay them out under the same headings."""
+    macros = ((d.get("modules") or {}).get("advanced-scene-switcher") or {}).get("macros") or []
+    out, group, left = [], "", 0
+    for m in macros:
+        if m.get("group"):  # a macro group: its members follow it
+            group, left = m.get("name") or "", int(m.get("groupSize") or 0)
+            continue
+        g = group if left > 0 else ""
+        left -= 1
+        ds = m.get("dockSettings") or {}
+        if not (ds.get("register") and ds.get("hasRunButton", True)):
+            continue
+        if not ds.get("standaloneDock", True) and ds.get("dockWindow"):
+            g = ds["dockWindow"]
+        out.append({"macro": m.get("name") or "", "text": (ds.get("runButtonText") or m.get("name") or "").strip(),
+                    "group": g, "paused": bool(m.get("pause"))})
+    return out
 
 
 def mixer_hidden(collection):
     """Audio sources hidden in OBS's Audio Mixer (right-click > Hide) in this scene collection.
-    obs-websocket doesn't expose that flag; OBS keeps it in the scene collection file as the source's
-    private_settings.mixer_hidden. The file is rewritten whenever OBS saves the collection."""
-    try:
-        files = [os.path.join(SCENES_DIR, f) for f in os.listdir(SCENES_DIR) if f.lower().endswith(".json")]
-    except OSError:
-        return []
-    for path in files:
-        try:
-            mtime = os.path.getmtime(path)
-            if path not in _mixer or _mixer[path][0] != mtime:
-                with open(path, encoding="utf-8") as f:
-                    d = json.load(f)
-                names = [s.get("name") for s in d.get("sources", [])
-                         if (s.get("private_settings") or {}).get("mixer_hidden")]
-                _mixer[path] = (mtime, d.get("name"), names)
-            if _mixer[path][1] == collection:
-                return _mixer[path][2]
-        except (OSError, ValueError, AttributeError):
-            continue
-    return []
+    OBS keeps that flag in the collection file as the source's private_settings.mixer_hidden."""
+    return _collection_info(collection).get("hidden", [])
+
+
+def dock_buttons(collection):
+    return _collection_info(collection).get("buttons", [])
 
 
 RESTART = threading.Event()
@@ -468,6 +499,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path.split("?")[0] == "/api/mixer-hidden":
             q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             return self.send_json(200, {"hidden": mixer_hidden((q.get("collection") or [""])[0])})
+        if self.path.split("?")[0] == "/api/dock-buttons":
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            return self.send_json(200, {"buttons": dock_buttons((q.get("collection") or [""])[0])})
         if self.path.split("?")[0] == "/api/obs":
             st = obs_state()
             st.pop("pids", None)
