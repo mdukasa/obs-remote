@@ -166,14 +166,14 @@ h2 button.on{background:var(--sel);border-color:var(--sel);color:#fff}
 .face h2{margin-top:0}
 .ctl{display:grid;grid-template-columns:1fr 80px;gap:var(--gap);align-items:stretch}
 .dpad{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:6px;aspect-ratio:1;max-width:260px;width:100%;margin:0 auto;align-self:center}
-.dpad button,.side button,#focusRow button{touch-action:pan-y}  /* swipe over them to scroll (see holdButton) */
+.dpad button,.side button,#focusRow button{touch-action:none}  /* the finger belongs to the button: no scroll can cancel a move (see holdButton) */
 .dpad button{padding:0;display:flex;align-items:center;justify-content:center;border-radius:10px}
 .dpad button svg{width:28px;height:28px;transform:rotate(var(--r))}
 .dpad button.diag{background:var(--panel);color:var(--dim)}
 .dpad button.diag svg{width:22px;height:22px}
 .dpad button.held,.side button.held,#focusRow button.held{background:var(--sel);border-color:var(--sel);color:#fff}
 .dpad .mid svg{width:18px;height:18px;transform:none}
-.pad{position:relative;aspect-ratio:1;max-width:260px;width:100%;align-self:center;margin:0 auto;border-radius:50%;background:radial-gradient(circle,var(--key) 0 30%,var(--panel) 31% 100%);border:1px solid var(--line);touch-action:pan-y}
+.pad{position:relative;aspect-ratio:1;max-width:260px;width:100%;align-self:center;margin:0 auto;border-radius:50%;background:radial-gradient(circle,var(--key) 0 30%,var(--panel) 31% 100%);border:1px solid var(--line);touch-action:none}
 .pad::before,.pad::after{content:"";position:absolute;background:var(--line)}
 .pad::before{left:50%;top:10%;bottom:10%;width:1px}
 .pad::after{top:50%;left:10%;right:10%;height:1px}
@@ -1300,31 +1300,24 @@ const curve=v=>{const {dz,min,pow}=CURVE,a=Math.abs(v);if(a<dz)return 0;return M
     const minor=u=>Math.abs(u)<0.12?0:Math.sign(u)*Math.pow(Math.abs(u),0.6);
     const ux=minor(x/big),uy=minor(y/big);
     sendMove(+(mag*ux*S.speed*capOf("pan")).toFixed(4),+(-mag*uy*S.speed*capOf("tilt")).toFixed(4),0,0)}
-  // Scrolling past the joystick: a touch that starts on the outer ring and moves mostly up/down scrolls the page
-  // (touch-action:pan-y). One that starts near the middle, or moves sideways, steers, and then blocks scrolling.
-  // Until it's decided nothing is sent, so a scroll never nudges the camera.
-  let steer=false,sx=0,sy=0;
-  const take=e=>{steer=true;pad.classList.add("active");buzz();at(e)};
+  // Steers from the first touch, anywhere on the pad (touch-action:none: the page never scrolls from here, so a
+  // finger drifting up or down can't cancel the move). Scroll the page from outside the controls.
+  let steer=false;
   pad.addEventListener("pointerdown",e=>{if(pid!==null)return;pid=e.pointerId;try{pad.setPointerCapture(pid)}catch{}
-    const r=pad.getBoundingClientRect(),R=r.width/2;sx=e.clientX;sy=e.clientY;steer=false;
-    if(e.pointerType!=="touch"||Math.hypot(e.clientX-r.left-R,e.clientY-r.top-R)<R*0.45)take(e)});
-  pad.addEventListener("pointermove",e=>{if(e.pointerId!==pid)return;if(steer){at(e);return}
-    const dx=Math.abs(e.clientX-sx),dy=Math.abs(e.clientY-sy);if(dx+dy>6&&dx>dy)take(e)});
+    steer=true;pad.classList.add("active");buzz();at(e)});
+  pad.addEventListener("pointermove",e=>{if(e.pointerId===pid&&steer)at(e)});
   pad.addEventListener("touchmove",e=>{if(steer)e.preventDefault()},{passive:false});
   const end=e=>{if(e.pointerId!==pid)return;pid=null;const was=steer;steer=false;pad.classList.remove("active");knob.style.transform="";if(was)stopMove(true)};
   pad.addEventListener("pointerup",end);pad.addEventListener("pointercancel",end);pad.addEventListener("lostpointercapture",end);
 })();
-// hold buttons (zoom / focus)
-// A finger that swipes across a hold button scrolls the page (touch-action:pan-y) and the browser then cancels the
-// pointer. So a touch only starts moving after HOLD_DELAY: a scroll is recognised before that and never nudges the
-// camera. A mouse or pen starts at once.
-const HOLD_DELAY=120;
+// hold buttons (direction / zoom / focus): moving starts the moment a finger touches and stops when it lifts.
+// touch-action:none (CSS) keeps the page from scrolling under the finger, which would cancel the press mid-move.
 function holdButton(btn,start){
-  let held=false,timer=0;
-  btn.addEventListener("pointerdown",e=>{if(btn.disabled)return;try{btn.setPointerCapture(e.pointerId)}catch{}
-    const go=()=>{timer=0;held=true;buzz();btn.classList.add("held");start()};
-    if(e.pointerType==="touch")timer=setTimeout(go,HOLD_DELAY);else go()});
-  const end=()=>{clearTimeout(timer);timer=0;if(!held)return;held=false;btn.classList.remove("held");stopMove(true)};
+  let held=false;
+  btn.addEventListener("pointerdown",e=>{if(btn.disabled||held)return;try{btn.setPointerCapture(e.pointerId)}catch{}
+    held=true;buzz();btn.classList.add("held");start()});
+  btn.addEventListener("touchmove",e=>{if(held)e.preventDefault()},{passive:false});
+  const end=()=>{if(!held)return;held=false;btn.classList.remove("held");stopMove(true)};
   ["pointerup","pointercancel","lostpointercapture"].forEach(ev=>btn.addEventListener(ev,end));
   btn.addEventListener("contextmenu",e=>e.preventDefault());
 }
