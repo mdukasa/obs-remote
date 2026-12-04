@@ -204,17 +204,19 @@ def _dock_buttons(d):
     macros = ((d.get("modules") or {}).get("advanced-scene-switcher") or {}).get("macros") or []
     out, group, left = [], "", 0
     for m in macros:
-        if m.get("group"):  # a macro group: its members follow it
-            group, left = m.get("name") or "", int(m.get("groupSize") or 0)
+        if m.get("group"):  # a macro group: its members follow it (the plugin saves groupData {collapsed, size})
+            group, left = m.get("name") or "", int((m.get("groupData") or {}).get("size") or 0)
             continue
         g = group if left > 0 else ""
         left -= 1
         ds = m.get("dockSettings") or {}
         if not (ds.get("register") and ds.get("hasRunButton", True)):
             continue
-        if not ds.get("standaloneDock", True) and ds.get("dockWindow"):
-            g = ds["dockWindow"]
-        out.append({"macro": m.get("name") or "", "text": (ds.get("runButtonText") or m.get("name") or "").strip(),
+        if not ds.get("standaloneDock", True):  # sharing a dock window with other macros ("Dock" by default)
+            g = ds.get("dockWindow") or "Dock"
+        text = ds.get("runButtonText")
+        text = text.strip() if isinstance(text, str) else ""
+        out.append({"macro": m.get("name") or "", "text": text or m.get("name") or "",
                     "group": g, "paused": bool(m.get("pause"))})
     return out
 

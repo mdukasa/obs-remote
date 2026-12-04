@@ -46,9 +46,11 @@ A dot on the ⋮ button means a new version is out. Open ⋮ → **Settings** an
 
 ## Using it
 - **Scenes:** in Studio Mode, tap a scene to preview it, then **TAKE** (OBS's transition) or **CUT**. With Studio Mode off, a tap goes straight to program.
+- **Scene on a screen:** hold a scene key to show that scene on one of the OBS PC's screens (or in a window), like OBS's *Fullscreen Projector*. The PC's main screen asks first, since that's normally where OBS is. A projector is closed at the PC: press Esc on it.
 - **Lots of scenes?** Every scene is a key until you tap **Pick favourites** and star some. Then only starred scenes are keys, plus whatever is on air or in preview, and the last key, **All scenes**, opens the full list with search. Stars are saved in OBS, so every phone shows the same keys.
 - **Go live / Record:** tap either to open the stream and recording sheet. Starting asks first; to stop, hold the button for a second.
-- **Camera:** switch between **Move** and **Presets** under the picture. Hold an arrow to move; the middle **■** stops. The camera only moves while your finger is down. You can switch to a joystick in ⋮ → Settings → *Camera controls*. Swiping up and down over the controls scrolls without moving the camera.
+- **Camera:** switch between **Move** and **Presets** under the picture. Hold an arrow to move; the middle **■** stops. The camera only moves while your finger is down. You can switch to a joystick in ⋮ → Settings → *Camera controls*. The controls react the moment you touch them, so to scroll the page, swipe on the picture or the space around the controls.
+- **Buttons:** tap a button to run it. Every button is a key until you tap **Pick favourites** and star some; then only those are keys, and **All buttons** opens the full list, where a tap also runs one. Stars are saved in OBS, as for scenes.
 - **Speed:** at 100% the app moves as fast as obs-ptz's own controls. Lower it for finer moves.
 - **Presets:** tap to go there, hold to save the current position over it. **Show all** lists presets without a picture too.
 - **OBS closed or crashed?** A banner says so, with a **Start OBS** button that opens OBS on the PC again. If OBS gets stuck while closing (its window has gone but it never quits), the banner says so and, after 15 seconds, **Start OBS** ends the stuck copy and starts OBS again.
@@ -76,6 +78,7 @@ Details: [how auto-reconnect works](docs/HOW-IT-WORKS.md#auto-reconnect-of-froze
 | Camera is very slow even at 100% | Its max speed in the camera's obs-ptz filter in OBS is low. |
 | Camera picture frozen | Wait about 20 s for the automatic fix, or press **Refresh camera**. If it happens often, try turning off *NDI Multicast* in the camera. |
 | "Couldn't go live" (YouTube) | The message says why. OBS's YouTube window may be waiting on the PC: finish it there. Nothing goes live until it's filled in. |
+| No Buttons tab, or a new button is missing | Only Advanced Scene Switcher macros with *Dock options* → *Run button* show. The app reads them from OBS's saved scene collection, so a new or renamed button appears once OBS has saved it (closing and reopening OBS always does). |
 | Camera keeps moving after the phone lost Wi-Fi | Press the middle **■** (or **Stop** next to the joystick), or recall a preset. |
 
 ## Uninstall

@@ -4,10 +4,11 @@
 phone browser ──http :8765──▶ server.py (the page, plus a few /api/ calls)
       │
       └──────ws :4455──▶ obs-websocket (built into OBS) ──CallVendorRequest "obs-ptz"──▶ obs-ptz plugin ──▶ cameras
+                                                       └─CallVendorRequest "AdvancedSceneSwitcher"──▶ macros (Buttons tab)
 ```
 
 - `server.py` is a Python standard-library web server. It serves `www/` with `Cache-Control: no-store`, so phones always get the latest page.
-  Everything else the page needs from the OBS PC goes through small `/api/` calls: updates, auto-fix status, mixer-hidden sources, dock buttons, Listen and Start OBS.
+  Everything else the page needs from the OBS PC goes through small `/api/` calls: updates, auto-fix status, mixer-hidden sources, dock buttons, Listen, Start OBS and going live on YouTube.
   OBS itself is controlled by the phone directly over obs-websocket.
   Port: first argument, else `OBS_REMOTE_PORT`, else 8765.
   On Windows it binds without `SO_REUSEADDR`, which there would let it share a port another program already listens on (that program then gets the requests). It also checks that nothing answers on 127.0.0.1 first, and otherwise exits saying the port is taken.
@@ -31,12 +32,19 @@ The Switcher's preview and program use 480 px JPEGs; the Camera tab uses 640 px.
 
 **Favourite scenes** are saved in OBS with `SetPersistentData` (profile realm, slot `obs-remote.favourites`, `{collection name: [scene, …]}`), so every phone shows the same keys. With none starred, every scene is a key. Renaming a scene collection starts it with no favourites.
 
+**Projectors:** holding a scene key for 0.65 s (moving more than 12 px cancels it, and the click that ends the hold doesn't switch scene) opens a sheet listing `GetMonitorList`. obs-websocket names each screen `<Qt screen name>(<index>)`; the sheet shows the name without the index, or *Screen N* if Windows gives only `\\.\DISPLAYn`. A tap sends `OpenSourceProjector {sourceName, monitorIndex}`, or `monitorIndex: -1` for a window. The screen at 0,0 (Windows' main screen, normally OBS's) asks first. obs-websocket has no request to close a projector, so it's closed at the PC. If OBS's *Close existing projectors on the same monitor* is ticked (*Settings › General › Projectors*), a new one replaces the old.
+
 **CUT** sets OBS's Cut transition (`GetSceneTransitionList`, kind `cut_transition`), sends `TriggerStudioModeTransition`, then puts the chosen transition back. **TAKE** uses the chosen transition as it is.
 
 ## Buttons (OBS dock buttons)
-OBS's custom dock buttons are Advanced Scene Switcher macros with *Dock options → Run button* ticked. obs-websocket can't list them, so the server reads them from the scene collection file (`/api/dock-buttons?collection=…`): each macro's `dockSettings` gives the button text, and macro groups or a shared dock window become headings. The file is re-read when OBS saves it; the tab looks again every 15 seconds while it's open.
+OBS's custom dock buttons are Advanced Scene Switcher macros with *Dock options → Run button* ticked. obs-websocket can't list them, so the server reads them from the scene collection file (`/api/dock-buttons?collection=…`), in the plugin's order:
+- `dockSettings`: `register` and `hasRunButton` say it's a dock button, `runButtonText` is its label (the macro name if empty).
+- Headings: a macro group is an entry with `group: true` whose `groupData.size` members follow it; a macro with `standaloneDock: false` shares the dock window named `dockWindow` instead.
+- `pause` marks it *Macro paused* on the key.
 
-A tap sends `CallVendorRequest` to vendor `AdvancedSceneSwitcher`, request `AdvancedSceneSwitcherRunMacro`, `{name: <macro>}`, which runs the macro's actions as its Run button does. The Buttons tab is hidden when the collection has no such buttons.
+The file is re-read whenever OBS has saved it (the plugin saves on macro changes); the tab looks again every 15 seconds while it's open. A macro created or renamed in OBS only appears after that save.
+
+A tap sends `CallVendorRequest` to vendor `AdvancedSceneSwitcher`, request `AdvancedSceneSwitcherRunMacro`, `{name: <macro>}`, which runs the macro's actions. Up to plugin 1.33 it answers nothing either way, so *Done* means OBS took the request, not that the macro was found: a macro renamed since OBS last saved is silently ignored. The Buttons tab is hidden when the collection has no such buttons.
 
 **Favourite buttons** are saved like favourite scenes: profile realm, slot `obs-remote.dock-favourites`, `{collection name: [macro, …]}`.
 
@@ -113,7 +121,7 @@ Requests used: `ptz_list_devices`, `ptz_get_state`, `ptz_move`, `ptz_stop`, `ptz
 - **Speed:** obs-ptz *clamps* each move to the camera's max speed (PTZ filter settings) rather than scaling it.
   The app reads those caps with `GetSourceFilterList` and scales into them, so the whole Speed slider is useful.
 - **Joystick:** speed comes from how far the knob is pushed. Direction is stretched to a square, so diagonals get full speed on the leading axis.
-  Pushes within about 11° of straight snap to a pure pan or tilt.
+  Pushes within about 7° of straight snap to a pure pan or tilt. Past that, the smaller axis is boosted (power 0.6), because cameras round tiny speeds down to zero.
 - **Picture source:** the PTZ filter's source is used if it's producing video (`GetSourceActive`). Otherwise the app uses the first active video input whose name starts with it. ON AIR is shown if either source is in the program.
 - **Names and order:** cameras show their OBS source names, sorted with numeric collation. Names and picture overrides saved by versions before 1.12 (`SetPersistentData`, profile realm, slot `obs-remote.cameras`, `{names:{source:name}, pictures:{source:input}}`) are still honoured, but the app no longer edits them.
 - **Move and Presets** are two faces of one panel under the picture; the phone remembers the last one (`localStorage`). The camera name pill follows a swipe on the picture part of the way, then finishes the slide (or springs back) when the finger lifts.
@@ -128,6 +136,7 @@ Requests used: `ptz_list_devices`, `ptz_get_state`, `ptz_move`, `ptz_stop`, `ptz
   obs-ptz doesn't reconnect by itself after a camera reboots. In testing, switching back after less than 1 s never reconnected; 1.5 s and longer always did.
   If the link isn't back within 5 s, it retries once with a 4 s gap.
 - **Safety:** moves only run while a finger is down. Release, `pointercancel`, `visibilitychange`, `blur` and `pagehide` all send `ptz_stop`.
+- **Instant controls (1.13.1):** direction, zoom, focus and the joystick start moving on `pointerdown`, with no delay, and use `touch-action: none`, so the page never scrolls under a held finger (a scroll would cancel the pointer and stop the camera mid-move). The page scrolls from the picture, the Speed bar and the space around the controls. Before 1.13.1 a touch waited 120 ms and could be taken over by a scroll.
 - **Presets:** shown when they have a thumbnail or are local, else the first 16. Hikvision's built-in special presets (Call/Set/Start…) are hidden.
 
 ## Auto-reconnect of frozen NDI pictures (`autofix.py`)
