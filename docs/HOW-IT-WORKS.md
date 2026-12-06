@@ -34,7 +34,7 @@ The Switcher's preview and program use 480 px JPEGs; the Camera tab uses 640 px.
 
 **Projectors:** holding a scene key for 0.65 s (moving more than 12 px cancels it, and the click that ends the hold doesn't switch scene) opens a sheet listing `GetMonitorList`. obs-websocket names each screen `<Qt screen name>(<index>)`; the sheet shows the name without the index, or *Screen N* if Windows gives only `\\.\DISPLAYn`. A tap sends `OpenSourceProjector {sourceName, monitorIndex}`, or `monitorIndex: -1` for a window. The screen at 0,0 (Windows' main screen, normally OBS's) asks first. obs-websocket has no request to close a projector, so it's closed at the PC. If OBS's *Close existing projectors on the same monitor* is ticked (*Settings › General › Projectors*), a new one replaces the old.
 
-**CUT** sets OBS's Cut transition (`GetSceneTransitionList`, kind `cut_transition`), sends `TriggerStudioModeTransition`, then puts the chosen transition back. **TAKE** uses the chosen transition as it is.
+**TAKE** sends `TriggerStudioModeTransition` with OBS's chosen transition. **Auto switch**, left of it, starts and stops Advanced Scene Switcher (vendor requests `AdvancedSceneSwitcherStart`/`Stop`, state from `IsAdvancedSceneSwitcherRunning` and its Started/Stopped events).
 
 ## Buttons (OBS dock buttons)
 OBS's custom dock buttons are Advanced Scene Switcher macros with *Dock options → Run button* ticked. obs-websocket can't list them, so the server reads them from the scene collection file (`/api/dock-buttons?collection=…`), in the plugin's order:
@@ -44,7 +44,7 @@ OBS's custom dock buttons are Advanced Scene Switcher macros with *Dock options 
 
 The file is re-read whenever OBS has saved it (the plugin saves on macro changes); the tab looks again every 15 seconds while it's open. A macro created or renamed in OBS only appears after that save.
 
-A tap sends `CallVendorRequest` to vendor `AdvancedSceneSwitcher`, request `AdvancedSceneSwitcherRunMacro`, `{name: <macro>}`, which runs the macro's actions. Up to plugin 1.33 it answers nothing either way, so *Done* means OBS took the request, not that the macro was found: a macro renamed since OBS last saved is silently ignored. The Buttons tab is hidden when the collection has no such buttons.
+A tap sends `CallVendorRequest` to vendor `AdvancedSceneSwitcher`, request `AdvancedSceneSwitcherRunMacro`, `{name: <macro>}`, which runs the macro's actions whether the switcher is on or off (as the dock's Run button does). The request was added in plugin 1.33.0: older versions answer "No request was found by that name", and the app says to update the plugin. Up to plugin 1.33 it answers nothing either way, so *Done* means OBS took the request, not that the macro was found: a macro renamed since OBS last saved is silently ignored. The Buttons tab is hidden when the collection has no such buttons.
 
 **Favourite buttons** are saved like favourite scenes: profile realm, slot `obs-remote.dock-favourites`, `{collection name: [macro, …]}`.
 

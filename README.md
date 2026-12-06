@@ -3,12 +3,12 @@
 Control OBS Studio and your PTZ cameras from a phone on the same Wi-Fi. No app store, no account: it's a web page you add to your home screen.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/mdukasa/obs-remote-assets/main/screenshots/live.png" width="270" alt="Switcher: preview and program pictures, CUT and TAKE, scene keys with thumbnails, Go live and Record">
+  <img src="https://raw.githubusercontent.com/mdukasa/obs-remote-assets/main/screenshots/live.png" width="270" alt="Switcher: preview and program pictures, TAKE, scene keys with thumbnails, Go live and Record">
   &nbsp;&nbsp;
   <img src="https://raw.githubusercontent.com/mdukasa/obs-remote-assets/main/screenshots/camera.png" width="270" alt="Camera: camera picture, Move and Presets, direction buttons, zoom, focus and speed">
 </p>
 
-- **Switcher:** preview and program pictures, **CUT** and **TAKE**, and your scenes as keys with small pictures. Red always means on air, green means preview.
+- **Switcher:** preview and program pictures, **TAKE**, and your scenes as keys with small pictures. Red always means on air, green means preview. If OBS has [Advanced Scene Switcher](https://github.com/WarmUpTill/SceneSwitcher), **Auto switch** (left of TAKE) turns it on and off. It's blue while on, when OBS may change scenes by itself.
 - **Go live and Record** sit at the top of every screen. While they run they turn into red timecodes; stopping takes a one-second hold, so a stray tap can't end the service.
 - **Going live on YouTube:** if OBS is signed in to your YouTube account, **Go live** asks for the title, description, privacy and the rest of OBS's *YouTube Broadcast Setup* questions on the phone, then fills that window in on the PC for you. Your saved details in OBS stay as they are. If a broadcast is already set up in OBS (**Manage Broadcast** on the PC), or OBS uses a stream key, it just starts.
 - **Camera:** pan, tilt, zoom and focus, presets with thumbnails, and an **ON AIR** tag when the camera you're moving is in the program. Swipe the picture to switch camera.
@@ -45,7 +45,7 @@ Tip: give the OBS PC a **fixed IP address** in your router, so the phone's link 
 A dot on the ⋮ button means a new version is out. Open ⋮ → **Settings** and tap **Update**, or **Check now** under *About*. OBS keeps running and phones reload by themselves. An installed copy updates by running the new installer quietly, so Windows' Apps list shows the new version too.
 
 ## Using it
-- **Scenes:** in Studio Mode, tap a scene to preview it, then **TAKE** (OBS's transition) or **CUT**. With Studio Mode off, a tap goes straight to program.
+- **Scenes:** in Studio Mode, tap a scene to preview it, then **TAKE** (OBS's chosen transition). With Studio Mode off, a tap goes straight to program.
 - **Scene on a screen:** hold a scene key to show that scene on one of the OBS PC's screens (or in a window), like OBS's *Fullscreen Projector*. The PC's main screen asks first, since that's normally where OBS is. A projector is closed at the PC: press Esc on it.
 - **Lots of scenes?** Every scene is a key until you tap **Pick favourites** and star some. Then only starred scenes are keys, plus whatever is on air or in preview, and the last key, **All scenes**, opens the full list with search. Stars are saved in OBS, so every phone shows the same keys.
 - **Go live / Record:** tap either to open the stream and recording sheet. Starting asks first; to stop, hold the button for a second.
@@ -54,7 +54,7 @@ A dot on the ⋮ button means a new version is out. Open ⋮ → **Settings** an
 - **Speed:** at 100% the app moves as fast as obs-ptz's own controls. Lower it for finer moves.
 - **Presets:** tap to go there, hold to save the current position over it. **Show all** lists presets without a picture too.
 - **OBS closed or crashed?** A banner says so, with a **Start OBS** button that opens OBS on the PC again. If OBS gets stuck while closing (its window has gone but it never quits), the banner says so and, after 15 seconds, **Start OBS** ends the stuck copy and starts OBS again.
-- **⋮ menu:** CPU, frame rate and dropped frames, the [Advanced Scene Switcher](https://github.com/WarmUpTill/SceneSwitcher) switch if OBS has that plugin, **Refresh camera** on the Camera tab, and Settings.
+- **⋮ menu:** CPU, frame rate and dropped frames, **Refresh camera** on the Camera tab, and Settings.
 - **Refresh camera:** reconnects a camera whose picture froze or whose control stopped answering, e.g. after a reboot.
 - **Listen:** tap **Listen** on the Audio tab to hear OBS's monitored sources on the phone, about 0.2 s late; tap again to stop. It's silent until you tap it. The 🎧 button on each source turns OBS monitoring on or off for it. Monitored sources also play on OBS's monitoring device (OBS *Settings → Audio → Advanced*), so point that at a spare output if it's the hall's speakers.
 - **On the OBS PC:** OBS Remote's icon sits by the clock (Windows may tuck it under the ^ arrow; drag it out to keep it in view). Green dot: connected to OBS; amber: not. Hover for how many phones are using it, click to open the setup window and QR code, right-click to start OBS, restart or stop OBS Remote, or turn on notifications when a frozen camera is fixed or an update is out.
@@ -79,6 +79,7 @@ Details: [how auto-reconnect works](docs/HOW-IT-WORKS.md#auto-reconnect-of-froze
 | Camera picture frozen | Wait about 20 s for the automatic fix, or press **Refresh camera**. If it happens often, try turning off *NDI Multicast* in the camera. |
 | "Couldn't go live" (YouTube) | The message says why. OBS's YouTube window may be waiting on the PC: finish it there. Nothing goes live until it's filled in. |
 | No Buttons tab, or a new button is missing | Only Advanced Scene Switcher macros with *Dock options* → *Run button* show. The app reads them from OBS's saved scene collection, so a new or renamed button appears once OBS has saved it (closing and reopening OBS always does). |
+| A button says Advanced Scene Switcher is too old | Running buttons from the phone needs Advanced Scene Switcher 1.33 or newer. Update the plugin in OBS; your macros are kept. |
 | Camera keeps moving after the phone lost Wi-Fi | Press the middle **■** (or **Stop** next to the joystick), or recall a preset. |
 
 ## Uninstall
