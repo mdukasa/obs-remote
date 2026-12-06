@@ -227,8 +227,16 @@ h2 button.on{background:var(--sel);border-color:var(--sel);color:#fff}
 .amon{width:42px;height:38px;padding:0;display:flex;align-items:center;justify-content:center;color:var(--dim)}
 .amon svg{width:18px;height:18px}
 .amon.on{background:var(--sel-dim);border-color:var(--sel);color:var(--sel-text)}
-.listening{display:flex;align-items:center;gap:8px;margin:0 0 4px;padding:8px 10px;border-radius:8px;background:var(--sel-dim);border:1px solid var(--sel);font-size:12px;color:#c9d8ff}
-.listening i{width:8px;height:8px;border-radius:50%;background:var(--sel-text);animation:pulse 1.2s ease-in-out infinite}
+/* Listen: the Audio tab's main control, one bar for both states. Off: "Listen on this phone" and what it will play.
+   On: filled blue with a stop key and a pulsing ring, "Stop listening". */
+.listen{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:10px 14px 10px 10px;min-height:60px;border-radius:12px;text-align:left;letter-spacing:0}
+.listen .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.listen b{font-size:16px}.listen small{font-size:12px;color:var(--dim);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.listen .lic{flex:none;width:40px;height:40px;border-radius:50%;background:var(--key-hi);display:flex;align-items:center;justify-content:center;position:relative}
+.listen .lic svg{width:20px;height:20px}
+.listen.on{background:var(--sel);border-color:var(--sel);color:#fff}.listen.on small{color:#dbe6ff}
+.listen.on .lic{background:#fff;color:var(--sel)}
+.listen.on .lic::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid #fff;opacity:.6;animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.3}}
 
 /* buttons tab: OBS's dock buttons (Advanced Scene Switcher macros). Actions, not sources: big text keys, no
@@ -372,7 +380,7 @@ details.hand summary::before{content:"▸ "}details.hand[open] summary::before{c
 .srow.pgm .sth{outline-color:var(--pgm)}.srow.pvw .sth{outline-color:var(--pvw)}
 .star{width:48px;height:48px;flex:none;display:flex;align-items:center;justify-content:center;background:transparent;border:0;color:var(--dim);padding:0}
 .star svg{width:20px;height:20px}.star.on{color:var(--warn)}
-@media (prefers-reduced-motion:reduce){.page,.chip,#cams .ind{transition:none}.listening i,.dkey.run::after{animation:none}}
+@media (prefers-reduced-motion:reduce){.page,.chip,#cams .ind{transition:none}.listen.on .lic::after,.dkey.run::after{animation:none}}
 </style>
 </head>
 <body>
@@ -440,8 +448,8 @@ details.hand summary::before{content:"▸ "}details.hand[open] summary::before{c
 
   <!-- AUDIO -->
   <div class="tab" id="tabAudio">
-    <h2><span>Audio mixer</span><span class="bs"><button id="btnListen" hidden></button><button id="btnAllAudio">Show all</button></span></h2>
-    <div class="listening" id="listening" hidden><i></i>Playing OBS's monitoring on this phone</div>
+    <button class="listen" id="btnListen" hidden><span class="lic"></span><span class="grow"><b id="listenT"></b><small id="listenS"></small></span></button>
+    <h2><span>Audio mixer</span><button id="btnAllAudio">Show all</button></h2>
     <div id="audio"></div>
     <p class="note" id="listenNote" hidden>Listen plays the sources whose headphones are lit. Each headphone button switches that source's monitoring in OBS.</p>
   </div>
@@ -1560,8 +1568,14 @@ const player={ctx:null,ctrl:null,next:0,on:false,
     if(this.next<now+0.03||this.next>now+0.6)this.next=now+0.15;
     src.start(this.next);this.next+=n/LISTEN_RATE},
   stop(){this.on=false;const c=this.ctrl;this.ctrl=null;try{c&&c.abort()}catch{}renderListen()}};
-function renderListen(){const b=$("btnListen");b.hidden=false;$("listenNote").hidden=false;
-  b.classList.toggle("on",player.on);b.innerHTML=`${ICON.headphones}${player.on?"Stop":"Listen"}`;$("listening").hidden=!player.on}
+function renderListen(){const b=$("btnListen"),on=player.on,mon=(S.audio||[]).filter(monOn).map(a=>a.name),n=mon.length;
+  b.hidden=false;$("listenNote").hidden=false;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);
+  b.querySelector(".lic").innerHTML=on?ICON.stop:ICON.headphones;
+  $("listenT").textContent=on?"Stop listening":"Listen on this phone";
+  // what Listen will play: the monitored sources (headphones lit below)
+  const what=n>2?`${n} monitored sources`:mon.join(" and ");
+  $("listenS").textContent=on?`Playing ${what||"OBS's monitoring"} · about 0.2 s behind`
+    :n?`Plays ${what}`:"Nothing monitored yet: tap headphones below"}
 $("btnListen").onclick=()=>{buzz();player.on?player.stop():player.start()};
 addEventListener("pagehide",()=>player.stop());
 
