@@ -953,7 +953,13 @@ function renderAss(){
   b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);
   b.innerHTML=`${ICON.shuffle}<span><small>Auto switch</small><b>${on?"On":"Off"}</b></span>`;
   b.title=on?"Scene switcher on: OBS may change scenes by itself":"Scene switcher off: only you change scenes";
-  layoutTake()}
+  layoutTake();showDockTab()}
+// The Buttons tab needs both: dock buttons in the saved scene collection, and the plugin loaded in OBS to run them
+// (a collection saved before the plugin was removed can still list its macros).
+function showDockTab(){
+  const has=S.dock.length>0&&S.ass!==null,nav=$("navButtons");if(nav.hidden===!has)return;
+  nav.hidden=!has;document.querySelector("nav .wrap").style.setProperty("--tabs",has?4:3);
+  if(!has&&S.tab==="tabButtons")document.querySelector('nav [data-tab="tabLive"]').click()}
 // the row under the monitors: TAKE in Studio Mode, Auto switch when OBS has the plugin; gone when neither
 function layoutTake(){$("takeRow").hidden=$("btnTake").hidden&&$("btnAss").hidden}
 async function loadAss(){
@@ -984,9 +990,7 @@ async function loadDock(){
     const r=await fetch("/api/dock-buttons?collection="+encodeURIComponent(c),{cache:"no-store"});
     if(r.ok)list=(await r.json()).buttons||[]}catch{}
   const same=JSON.stringify(list)===JSON.stringify(S.dock);S.dock=list;
-  const has=list.length>0;$("navButtons").hidden=!has;
-  document.querySelector("nav .wrap").style.setProperty("--tabs",has?4:3);
-  if(!has&&S.tab==="tabButtons")document.querySelector('nav [data-tab="tabLive"]').click();
+  showDockTab();
   const favWas=JSON.stringify([...S.dockFav]);await loadDockFavs();
   if(!same||favWas!==JSON.stringify([...S.dockFav])){renderDock();if(pageState.pg2==="dock")openDock()}}
 /* Favourites, as on the Switcher: starred buttons are the only keys on the tab (the rest stay one tap away under

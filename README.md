@@ -13,7 +13,7 @@ Control OBS Studio and your PTZ cameras from a phone on the same Wi-Fi. No app s
 - **Going live on YouTube:** if OBS is signed in to your YouTube account, **Go live** asks for the title, description, privacy and the rest of OBS's *YouTube Broadcast Setup* questions on the phone, then fills that window in on the PC for you. Your saved details in OBS stay as they are. If a broadcast is already set up in OBS (**Manage Broadcast** on the PC), or OBS uses a stream key, it just starts.
 - **Camera:** pan, tilt, zoom and focus, presets with thumbnails, and an **ON AIR** tag when the camera you're moving is in the program. Swipe the picture to switch camera.
 - **Audio:** mute buttons with sound meters, and **Listen** to hear OBS on the phone.
-- **Buttons:** the custom buttons you've docked in OBS with [Advanced Scene Switcher](https://github.com/WarmUpTill/SceneSwitcher) (a macro's *Dock options* with a Run button). Tap one to run it, just like in OBS. Star favourites to keep the tab short. The tab only appears when OBS has such buttons.
+- **Buttons:** the custom buttons you've docked in OBS with [Advanced Scene Switcher](https://github.com/WarmUpTill/SceneSwitcher) (a macro's *Dock options* with a Run button). Tap one to run it, just like in OBS. Star favourites to keep the tab short. The tab only appears when OBS has such buttons and the plugin is loaded.
 
 <sub>Screenshots use made-up pictures, not real camera footage.</sub>
 
