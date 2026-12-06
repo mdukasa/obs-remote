@@ -2,7 +2,7 @@
 
 The page talks straight to obs-websocket (normally port 4455) on this PC. This server hands out the
 files in www/, installs updates, runs the frozen-camera watcher (autofix.py) and, for phones that turn
-on Listen, streams OBS's monitoring device (listen.py). Python standard library only.
+on Listen, streams what OBS monitors (listen.py). Python standard library only.
 
     python server.py            # serves on port 8765
     python server.py 9000       # another port
@@ -522,7 +522,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def listen(self):
-        """Stream OBS's monitoring device as raw 24 kHz mono s16le until the phone stops (see listen.py)."""
+        """Stream what OBS monitors as raw 24 kHz mono s16le until the phone stops (see listen.py)."""
         if os.name != "nt":
             return self.send_json(501, {"error": "Listening needs Windows"})
         if not listen.key_ok(self.headers.get("X-OBS-Remote-Key")):

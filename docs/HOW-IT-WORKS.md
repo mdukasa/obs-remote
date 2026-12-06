@@ -98,9 +98,9 @@ obs-websocket can't send sound, so the server on the OBS PC records it instead:
   Only sources set to *Monitor Only* or *Monitor and Output* play there.
   The headphone button on each audio row switches a source between *Monitor Off* and *Monitor and Output* (`SetInputAudioMonitorType`), for everyone.
   Monitored sources also play out of that device on the OBS PC. If it's the hall's speakers, pick a spare output in OBS first.
-  Anything else Windows plays on that device is heard too.
-- **Recording:** WASAPI loopback of that device through `ctypes` (no installs), then mixed to mono and resampled to 24 kHz 16-bit: 48 KB/s per phone.
-  It only runs while at least one phone listens. While nothing plays, loopback delivers nothing, so the server sends silence to keep phones' timing steady.
+- **Recording:** WASAPI *process* loopback of `obs64.exe` and its child processes through `ctypes` (no installs): `ActivateAudioInterfaceAsync` on `VAD\Process_Loopback`. It takes OBS's sound before Windows' volume and mute, so phones hear it while the PC is muted or turned down, and hear nothing else the PC plays. Before Windows 10 2004 there's no process loopback, and it falls back to WASAPI loopback of the monitoring device, which the PC's mute silences.
+  Then it's mixed to mono and resampled to 24 kHz 16-bit: 48 KB/s per phone.
+  It only runs while at least one phone listens. While nothing plays, loopback may deliver nothing, so the server sends silence to keep phones' timing steady.
 - **Stream:** `GET /api/listen` sends raw PCM over a plain HTTP response until the phone stops.
   It needs the header `X-OBS-Remote-Key` = base64(SHA-256(`obs-remote-listen:` + OBS websocket password)), checked against OBS's own websocket config, so the password never crosses the network.
   `GET /api/listen-state` reports the device name and the last error.
