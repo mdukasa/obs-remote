@@ -23,6 +23,21 @@ class RepoTests(unittest.TestCase):
             self.assertRegex(f.read().strip(), r"^\d+\.\d+\.\d+$")
 
 
+    def test_phone_bar_colours_match_the_app(self):
+        # Phones colour their own status and navigation bars from theme-color (browser) or the manifest (installed
+        # app); both must be the app bars' colour, or a strip of another shade shows above and below the app.
+        import json
+        import re
+        www = os.path.join(support.ROOT, "www")
+        css = open(os.path.join(www, "app.css"), encoding="utf-8").read()
+        bg = re.search(r"--bg:(#[0-9a-f]{6})", css).group(1)
+        meta = re.search(r'name="theme-color" content="(#[0-9a-f]{6})"', open(os.path.join(www, "index.html"), encoding="utf-8").read()).group(1)
+        man = json.load(open(os.path.join(www, "manifest.webmanifest"), encoding="utf-8"))
+        self.assertEqual({meta, man["theme_color"], man["background_color"]}, {bg})
+        for bar in ("header", "nav"):
+            self.assertRegex(css, r"\n%s\{[^}]*background:var\(--bg\)" % bar)
+
+
 class QrTests(unittest.TestCase):
     URLS = ["http://192.168.1.50:8765/", "http://192.168.1.50:8765/#pw=abc%20def&port=4456",
             "http://100.101.102.103:8765/#pw=" + "x" * 120]
