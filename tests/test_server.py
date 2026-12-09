@@ -144,6 +144,25 @@ class ObsStateTests(unittest.TestCase):
         self.assertFalse(self.state([1, 2], {1: 600, 2: 600}, windows=[2])["closing"])
 
 
+class ObsStateCacheTests(unittest.TestCase):
+    def setUp(self):
+        server._state_cache["value"] = None
+
+    def test_phones_within_two_seconds_share_one_check(self):
+        with mock.patch.object(server, "obs_state", return_value={"running": False}) as st:
+            server.obs_state_cached()
+            server.obs_state_cached()
+            self.assertEqual(st.call_count, 1)
+            server._state_cache["at"] -= server.STATE_CACHE + 1
+            server.obs_state_cached()
+            self.assertEqual(st.call_count, 2)
+
+    def test_callers_get_their_own_copy(self):
+        with mock.patch.object(server, "obs_state", return_value={"running": True, "pids": [1]}):
+            server.obs_state_cached().pop("pids")
+            self.assertIn("pids", server.obs_state_cached())
+
+
 class ObsLiveTests(unittest.TestCase):
     class FakeOBS:
         def __init__(self, stream, record):

@@ -392,6 +392,21 @@ def obs_state():
     return {"running": True, "starting": starting, "closing": closing, "stuckFor": stuck_for, "pids": pids}
 
 
+_state_cache = {"at": 0.0, "value": None}
+_state_lock = threading.Lock()
+STATE_CACHE = 2  # seconds
+
+
+def obs_state_cached():
+    """obs_state() for GET /api/obs. Every phone that can't reach OBS asks every 3 s, and each answer starts
+    tasklist, so phones asking within STATE_CACHE seconds of each other share one answer. Start OBS still uses a
+    fresh obs_state(): it must never act on an old one."""
+    with _state_lock:
+        if _state_cache["value"] is None or time.time() - _state_cache["at"] > STATE_CACHE:
+            _state_cache["value"], _state_cache["at"] = obs_state(), time.time()
+        return dict(_state_cache["value"])
+
+
 def end_stuck_obs(st):
     """Force-end OBS processes that obs_state() found stuck closing, and wait until they're gone."""
     for pid in st["pids"]:
@@ -566,7 +581,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             return self.send_json(200, {"buttons": dock_buttons((q.get("collection") or [""])[0])})
         if self.path.split("?")[0] == "/api/obs":
-            st = obs_state()
+            st = obs_state_cached()
             st.pop("pids", None)
             return self.send_json(200, {**st, "canStart": bool(obs_exe()), "forceAfter": FORCE_AFTER})
         if self.path.split("?")[0] == "/api/listen-state":
@@ -630,6 +645,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     return self.send_json(409, {"error": "OBS is already running"})
                 if not end_stuck_obs(st):
                     return self.send_json(500, {"error": "The stuck copy of OBS wouldn't close"})
+            _state_cache["value"] = None  # the next GET /api/obs looks again
             try:
                 start_obs()
             except OSError as e:

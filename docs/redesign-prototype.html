@@ -1,0 +1,805 @@
+<title>OBS Remote Redesign</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: the phone prototype on the left, the proposal beside it; on a phone the prototype fills the screen and the notes follow.
+   The page follows the viewer's theme; the prototype itself is a dark control surface on purpose. */
+:root{
+  --page:#f3f3f5; --ink:#1b1c20; --ink-dim:#5d5f68; --rule:#dcdde2; --card:#ffffff; --mark:#3a62c9;
+  --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  /* prototype tokens (dark in both themes): OBS-like neutrals, colour only for tally and attention */
+  --bg:#17181c; --panel:#1f2025; --key:#2a2b31; --key-hi:#353740; --line:#393b44; --text:#ececee; --dim:#9a9ca5;
+  --sel:#4f7dd8; --pgm:#e5372f; --pvw:#2fbf57; --warn:#e9a23b;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--page:#0f1013;--ink:#e9e9ec;--ink-dim:#9c9ea7;--rule:#2a2c33;--card:#17181d;--mark:#8aa8f0;color-scheme:dark}}
+:root[data-theme="dark"]{--page:#0f1013;--ink:#e9e9ec;--ink-dim:#9c9ea7;--rule:#2a2c33;--card:#17181d;--mark:#8aa8f0;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--page);color:var(--ink);font:15px/1.55 var(--sans);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 48px}
+.page{max-width:1120px;margin:0 auto;display:grid;grid-template-columns:400px minmax(0,1fr);gap:48px;align-items:start}
+@media (max-width:900px){.page{grid-template-columns:minmax(0,1fr);gap:28px}}
+.stage{position:sticky;top:20px;display:flex;flex-direction:column;align-items:center;gap:12px}
+@media (max-width:900px){.stage{position:static}}
+.hint{font-size:13px;color:var(--ink-dim);text-align:center;max-width:380px;margin:0}
+
+/* ---------- the phone ---------- */
+.phone{width:100%;max-width:390px;height:800px;max-height:calc(100dvh - 150px);min-height:620px;border-radius:34px;border:10px solid #050506;background:var(--bg);color:var(--text);
+  font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;overflow:hidden;position:relative;box-shadow:0 20px 50px -20px #0007}
+@media (max-width:900px){.phone{max-height:none;height:780px}}
+@media (max-width:500px){
+  body{padding-top:0}
+  .phone{border:0;border-radius:0;max-width:none;width:calc(100% + 2 * max(16px,env(safe-area-inset-left,0px)));margin-inline:calc(-1 * max(16px,env(safe-area-inset-left,0px)));height:100dvh;min-height:0;box-shadow:none}
+}
+.phone button{font:inherit;color:inherit;background:var(--key);border:1px solid var(--line);border-radius:8px;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.phone button:active{background:var(--key-hi)}
+.phone button:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+.phone svg{display:block}
+.top{display:flex;align-items:center;gap:8px;padding:12px 14px 10px;border-bottom:1px solid var(--line);flex:none;background:var(--bg);position:relative;z-index:4}
+.conn{width:8px;height:8px;border-radius:50%;background:var(--pvw);flex:none}
+.coll{flex:1;min-width:0;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.coll small{display:block;font-weight:400;font-size:11px;color:var(--dim)}
+.tag{display:flex;align-items:center;gap:5px;padding:5px 8px;border-radius:6px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;background:transparent!important;border:1px solid var(--line);color:var(--dim)}
+.tag i{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.6}
+.tag.on{background:var(--pgm)!important;border-color:var(--pgm);color:#fff}.tag.on i{opacity:1;background:#fff}
+.gear{background:transparent!important;border:0!important;padding:6px;color:var(--dim)}
+.body{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.body::-webkit-scrollbar{display:none}
+.view{display:none;padding:0 14px 20px}.view.sel{display:block}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);margin:14px 0 8px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.lbl .h{text-transform:none;letter-spacing:0;font-weight:500}
+.lbl button{font-size:12px;text-transform:none;letter-spacing:0;padding:4px 9px;color:var(--text);display:flex;align-items:center;gap:5px}
+.lbl button svg{width:14px;height:14px}
+.lbl .bs{display:flex;gap:6px}
+
+/* the picture stays pinned while everything under it scrolls (as now) */
+.stick{position:sticky;top:0;z-index:3;background:var(--bg);margin:0 -14px;padding:12px 14px 10px;box-shadow:0 10px 12px -12px #000}
+
+/* monitors */
+.mons{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mon{position:relative;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:#000;outline:2px solid var(--line);outline-offset:-2px}
+.mon svg{width:100%;height:100%}
+.mon .t{position:absolute;left:4px;top:4px;font-size:10px;font-weight:700;letter-spacing:.06em;padding:1px 5px;border-radius:3px;color:#fff}
+.mon.pv{outline-color:var(--pvw)}.mon.pv .t{background:var(--pvw);color:#06210f}
+.mon.pg{outline-color:var(--pgm)}.mon.pg .t{background:var(--pgm)}
+.mon .n{position:absolute;left:6px;right:6px;bottom:3px;font-size:11px;font-weight:600;text-shadow:0 1px 2px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mon .fps{position:absolute;right:4px;top:4px;font-size:9px;font-weight:600;padding:1px 4px;border-radius:3px;background:#000a;color:#fffc;font-variant-numeric:tabular-nums}
+.trans{display:grid;grid-template-columns:72px 1fr;gap:8px;margin-top:8px}
+.trans button{padding:11px 8px;font-weight:700;letter-spacing:.04em}
+#take{background:var(--text);border-color:var(--text);color:#141518;display:flex;align-items:center;justify-content:center;gap:10px}
+#take:active{background:#cfcfd3}
+#take small{font-weight:500;letter-spacing:0;opacity:.65;font-size:12px}
+
+/* keys: one component for scenes and presets (Stream Deck / ATEM habit: a key shows its picture and lights up) */
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.key{padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:left;position:relative;border-width:2px!important;touch-action:pan-y}
+.key .th{aspect-ratio:16/9;background:#000;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:20px;font-weight:700}
+.key .th svg{width:100%;height:100%}
+.key .kn{padding:6px 7px 7px;font-size:12px;font-weight:600;line-height:1.2;min-height:2.6em}
+.key.pg{border-color:var(--pgm)!important;background:#3a1715}
+.key.pv{border-color:var(--pvw)!important;background:#132a1a}
+.key .badge{position:absolute;right:4px;top:4px;font-size:9px;font-weight:800;letter-spacing:.06em;padding:1px 4px;border-radius:3px}
+.key.pg .badge{background:var(--pgm);color:#fff}.key.pv .badge{background:var(--pvw);color:#06210f}
+.key.hit{border-color:var(--sel)!important}
+.key.saving{border-color:var(--warn)!important}
+.key.allk{border-style:dashed!important;background:transparent}
+.key.allk .th{background:transparent}
+.empty{font-size:12px;color:var(--dim);margin:8px 2px 0}
+
+/* audio */
+.ch{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.ch:last-child{border-bottom:0}
+.chn{min-width:0}
+.chn b{display:flex;justify-content:space-between;gap:8px;font-weight:600;font-size:14px}
+.chn b span{font-weight:500;font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+.meter{height:6px;border-radius:3px;margin-top:7px;background:linear-gradient(90deg,#2fbf57 0 66%,#e2b33c 66% 85%,#e5372f 85%);position:relative;overflow:hidden}
+.meter i{position:absolute;inset:0;background:#0c0d10;transform-origin:right;transition:transform .12s linear}
+.ch.muted .meter{filter:grayscale(1);opacity:.4}
+.mute{width:76px;padding:9px 6px;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px}
+.mute svg{width:16px;height:16px}
+.ch.muted .mute{background:var(--warn);border-color:var(--warn);color:#2a1a02}
+.mon-b{width:40px;height:38px;display:flex;align-items:center;justify-content:center;color:var(--dim)}
+.mon-b svg{width:18px;height:18px}.mon-b.on{background:#13284a;border-color:var(--sel);color:#a9c4ff}
+#btnListen.on{background:var(--sel);border-color:var(--sel);color:#fff}
+.listening{display:flex;align-items:center;gap:8px;margin:0 0 4px;padding:8px 10px;border-radius:8px;background:#13284a;border:1px solid var(--sel);font-size:12px;color:#c9d8ff}
+.listening i{width:8px;height:8px;border-radius:50%;background:#a9c4ff;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.listening i{animation:none}}
+
+/* camera */
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-top:12px}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;display:flex;align-items:center;gap:7px;padding:9px 14px;border-radius:999px!important;font-weight:600;font-size:14px}
+.chip .d{width:7px;height:7px;border-radius:50%;background:var(--pvw)}
+.chip.sel{background:var(--text)!important;color:#141518;border-color:var(--text)!important}
+.chip .air{font-size:9px;font-weight:800;letter-spacing:.06em;padding:1px 4px;border-radius:3px;background:var(--pgm);color:#fff}
+.camstick{overflow:hidden}
+.camwrap{position:relative}
+#camMon{touch-action:pan-y;user-select:none;-webkit-user-select:none;will-change:transform}
+.peek{position:absolute;top:50%;transform:translateY(-50%);font-weight:700;font-size:15px;opacity:0;pointer-events:none;white-space:nowrap}
+.peek.r{right:20px}.peek.l{left:20px}
+.camnav{position:absolute;top:18%;bottom:18%;width:46px;z-index:2;padding:0!important;border:0!important;border-radius:0!important;background:none!important;color:#fff;display:flex;align-items:center;justify-content:center;transition:opacity .6s}
+.camnav.l{left:-6px}.camnav.r{right:-6px}
+.camnav svg{width:26px;height:26px;filter:drop-shadow(0 0 2px #000a) drop-shadow(0 1px 1px #0008)}
+.camwrap.idle .camnav{opacity:.28}
+.camdots{display:flex;justify-content:center;gap:5px;margin-top:7px}
+.camdots i{width:6px;height:6px;border-radius:50%;background:var(--line)}.camdots i.on{background:var(--text)}
+
+/* Move | Presets: one panel, two equal faces */
+.pseg{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:12px;background:var(--panel)}
+.pseg button{border:0!important;border-radius:0!important;background:transparent;padding:10px 4px;font-weight:600;font-size:14px;color:var(--dim);display:flex;align-items:center;justify-content:center;gap:7px}
+.pseg button svg{width:18px;height:18px}
+.pseg button+button{border-left:1px solid var(--line)!important}
+.pseg button.sel{background:var(--key-hi);color:var(--text)}
+.face{margin-top:10px;min-height:236px}
+.face[hidden]{display:none}
+.move{display:grid;grid-template-columns:1fr 76px;gap:8px}
+.dpad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%;max-width:236px;margin:0 auto;aspect-ratio:1}
+.dpad button{display:flex;align-items:center;justify-content:center;padding:0;border-radius:10px;touch-action:pan-y}
+.dpad button.d{background:var(--panel);color:var(--dim)}
+.dpad button.held{background:var(--sel)!important;border-color:var(--sel);color:#fff}
+.dpad svg{width:26px;height:26px}
+.dpad .stop svg{width:18px;height:18px}
+.pad{position:relative;aspect-ratio:1;width:100%;max-width:236px;margin:0 auto;border-radius:50%;background:radial-gradient(circle,var(--key) 0 30%,var(--panel) 31% 100%);border:1px solid var(--line);touch-action:pan-y}
+.pad::before,.pad::after{content:"";position:absolute;background:var(--line)}
+.pad::before{left:50%;top:10%;bottom:10%;width:1px}.pad::after{top:50%;left:10%;right:10%;height:1px}
+.knob{position:absolute;left:50%;top:50%;width:30%;height:30%;margin:-15% 0 0 -15%;border-radius:50%;background:var(--sel);box-shadow:0 4px 14px #0008;transition:transform .12s;pointer-events:none}
+.pad.active .knob{transition:none}
+.zoom{display:grid;grid-template-rows:1fr 1fr;gap:8px}
+.zoom button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--dim);touch-action:pan-y}
+.zoom button.held{background:var(--sel)!important;border-color:var(--sel);color:#fff}
+.zoom svg{width:24px;height:24px;color:var(--text)}
+.focus{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:8px;margin-top:10px}
+.focus button{padding:10px 6px;font-weight:600;font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;touch-action:pan-y;white-space:nowrap}
+.focus button.held{background:var(--sel)!important;border-color:var(--sel);color:#fff}
+.focus button.on{border-color:var(--sel);color:#c9d8ff}
+.focus svg{width:16px;height:16px}
+.speed{display:flex;align-items:center;gap:10px;margin-top:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;touch-action:pan-y;user-select:none;cursor:ew-resize}
+.speed>span:first-child{font-size:13px;font-weight:600}
+.track{flex:1;height:4px;border-radius:2px;background:var(--key-hi);position:relative}
+.track i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--sel)}
+.track b{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#fff}
+#speedV{min-width:40px;text-align:right;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
+
+/* bottom tabs */
+.tabs{flex:none;display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);background:var(--panel)}
+.tabs button{background:transparent!important;border:0!important;border-radius:0!important;padding:9px 0 11px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;color:var(--dim)}
+.tabs svg{width:22px;height:22px}
+.tabs button.sel{color:var(--text)}
+.tabs button.sel svg{color:var(--sel)}
+
+/* sheets */
+.scrim{position:absolute;inset:0;background:#000a;display:none;align-items:flex-end;z-index:10}
+.scrim.show{display:flex}
+.sheet{width:100%;background:var(--panel);border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:16px 14px 18px}
+.sheet h3{margin:0 0 2px;font-size:17px}
+.sheet p{margin:0 0 14px;color:var(--dim);font-size:13px}
+.sbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sbtns button{padding:12px;font-weight:600}
+.sbtns .pri{background:var(--text);color:#141518;border-color:var(--text)}
+.out{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.out b{display:block;font-size:14px}.out span{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.out .live{color:var(--pgm);font-weight:600}
+.oname{display:flex;align-items:center;gap:10px;min-width:0}
+.oname>svg{width:20px;height:20px;flex:none;color:var(--dim)}
+.sl>svg{width:14px;height:14px;flex:none}
+#take .ta{width:18px;height:18px}
+.hold{position:relative;overflow:hidden;width:132px;padding:11px 8px;font-weight:700;font-size:13px}
+.hold .fill{position:absolute;inset:0;background:var(--pgm);transform-origin:left;transform:scaleX(0)}
+.hold span{position:relative}
+.hold.go{background:var(--text);color:#141518;border-color:var(--text)}
+.closebar{width:100%;margin-top:6px;padding:11px}
+.toast{position:absolute;left:50%;bottom:80px;transform:translateX(-50%);background:#33353c;color:var(--text);font-size:13px;padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap;z-index:12;max-width:90%;overflow:hidden;text-overflow:ellipsis}
+.toast.show{opacity:1}
+
+/* ⋮ menu */
+.menu{position:absolute;top:50px;right:8px;width:260px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 34px #000b;z-index:7;display:none;overflow:hidden}
+.menu.show{display:block}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;padding:10px 6px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.stats b{display:block;font-size:15px}.stats span{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.mi{display:flex!important;align-items:center;gap:10px;width:100%;padding:12px!important;background:transparent!important;border:0!important;border-radius:0!important;text-align:left;font-size:14px;cursor:pointer}
+.mi+.mi{border-top:1px solid var(--line)!important}
+.mi svg{width:18px;height:18px;color:var(--dim);flex:none}
+.mi .grow{flex:1;min-width:0}.mi small{display:block;font-size:11px;color:var(--dim)}
+
+/* settings + scene list: full-screen pages with a back arrow */
+.spage{position:absolute;inset:0;background:var(--bg);z-index:8;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .22s ease;visibility:hidden}
+.spage.show{transform:none;visibility:visible}
+#sp2{z-index:9}
+.sh{display:flex;align-items:center;gap:6px;padding:10px 8px;border-bottom:1px solid var(--line);flex:none}
+.sh h3{margin:0;font-size:16px;font-weight:600;flex:1}
+.sh .act{font-size:13px;padding:6px 10px;color:var(--text)}
+.back{background:transparent!important;border:0!important;padding:6px!important;color:var(--text)}
+.back svg{width:22px;height:22px}
+.sbody{flex:1;overflow-y:auto;padding:4px 14px 24px;scrollbar-width:none}
+.sbody::-webkit-scrollbar{display:none}
+.sl{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);margin:18px 4px 7px;display:flex;align-items:center;gap:6px}
+.sl .who{text-transform:none;letter-spacing:0;font-weight:600;font-size:10px;padding:1px 6px;border-radius:4px;border:1px solid var(--line);color:var(--dim)}
+.list{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.row{display:flex!important;align-items:center;gap:10px;width:100%;min-height:50px;padding:10px 12px!important;background:transparent!important;border:0!important;border-radius:0!important;text-align:left;font-size:14px;cursor:pointer}
+.list>*+*{border-top:1px solid var(--line)!important}
+.row .grow{flex:1;min-width:0}.row small{display:block;font-size:12px;color:var(--dim);margin-top:1px}
+.row .v{color:var(--dim);font-size:13px;white-space:nowrap}
+.row.nav::after{content:"";width:7px;height:7px;border:solid var(--dim);border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 4px 0 2px;flex:none}
+.rowx{padding:12px}
+.rowx>b{font-weight:500;font-size:14px}
+.seg{display:grid;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:8px}
+.seg button{border:0!important;border-radius:0!important;background:transparent;padding:9px 4px;font-size:13px;font-weight:600;color:var(--dim)}
+.seg button+button{border-left:1px solid var(--line)!important}
+.seg button.sel{background:var(--key-hi);color:var(--text)}
+.foot{font-size:12px;color:var(--dim);margin:7px 4px 0;line-height:1.4}
+.sw{appearance:none;-webkit-appearance:none;flex:none;width:44px;height:26px;border-radius:999px;background:var(--key);border:1px solid var(--line);position:relative;cursor:pointer;margin:0;transition:background .15s}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#c9cbd1;transition:transform .15s}
+.sw:checked{background:var(--sel);border-color:var(--sel)}.sw:checked::after{transform:translateX(18px);background:#fff}
+.sw:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--pvw);flex:none}
+.updc{display:flex;align-items:center;gap:10px;margin-top:12px;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;font-size:13px}
+.updc div{flex:1}.updc b{display:block;font-size:14px}.updc span{color:var(--dim)}
+.updc button{padding:8px 14px;font-weight:700;background:var(--text);color:#141518;border-color:var(--text)}
+.fld{display:flex;flex-direction:column;gap:4px;padding:10px 12px}
+.fld label{font-size:12px;color:var(--dim)}
+.fld input{font:inherit;font-size:14px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:9px 10px;width:100%}
+.fld input:focus-visible{outline:2px solid var(--sel);outline-offset:1px}
+.qr{display:flex;gap:12px;align-items:center;padding:12px}
+.qr svg{width:56px;height:56px;flex:none;color:var(--text)}
+.qr p{margin:0;font-size:13px;color:var(--dim)}.qr b{color:var(--text);display:block;font-size:14px;margin-bottom:2px}
+.wide{width:100%;margin-top:12px;padding:12px;font-weight:700;background:var(--text)!important;color:#141518!important;border-color:var(--text)!important}
+details.hand{margin-top:12px}
+details.hand summary{cursor:pointer;font-size:13px;color:var(--dim);padding:6px 4px;list-style:none}
+details.hand summary::-webkit-details-marker{display:none}
+details.hand summary::before{content:"▸ "}details.hand[open] summary::before{content:"▾ "}
+.find{font:inherit;font-size:14px;width:100%;margin:12px 0 10px;padding:10px 12px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.find:focus-visible{outline:2px solid var(--sel);outline-offset:1px}
+.srow{display:flex;align-items:center}
+.suse{flex:1;min-width:0;display:flex!important;align-items:center;gap:10px;padding:8px 10px!important;background:transparent!important;border:0!important;border-radius:0!important;text-align:left;font-size:14px;font-weight:500}
+.suse small{display:block;font-size:11px;font-weight:600}
+.srow.pg .suse small{color:var(--pgm)}.srow.pv .suse small{color:var(--pvw)}
+.sth{width:64px;flex:none;aspect-ratio:16/9;border-radius:4px;overflow:hidden;background:#000;outline:2px solid transparent;outline-offset:-2px}
+.srow.pg .sth{outline-color:var(--pgm)}.srow.pv .sth{outline-color:var(--pvw)}
+.sth svg{width:100%;height:100%}
+.star{width:46px;height:46px;flex:none;display:flex!important;align-items:center;justify-content:center;background:transparent!important;border:0!important;color:var(--dim)}
+.star svg{width:20px;height:20px}.star.on{color:var(--warn)}
+@media (prefers-reduced-motion:reduce){.spage,.meter i{transition:none}}
+
+/* demo switch outside the phone */
+.demo{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:var(--ink-dim)}
+.dseg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--rule);border-radius:8px;overflow:hidden;background:var(--card)}
+.dseg button{font:600 13px var(--sans);color:var(--ink);background:transparent;border:0;padding:7px 14px;cursor:pointer}
+.dseg button+button{border-left:1px solid var(--rule)}
+.dseg button small{display:block;font-weight:400;font-size:11px;color:var(--ink-dim)}
+.dseg button.sel{background:var(--mark);color:#fff}.dseg button.sel small{color:#fffc}
+.dseg button:focus-visible{outline:2px solid var(--mark);outline-offset:-2px}
+
+/* ---------- the notes ---------- */
+.notes{min-width:0;max-width:640px}
+.eyebrow{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mark)}
+h1{font-size:30px;line-height:1.15;margin:6px 0 12px;text-wrap:balance;letter-spacing:-.01em}
+h2{font-size:18px;margin:36px 0 10px;text-wrap:balance}
+.lede{font-size:17px;color:var(--ink-dim);margin:0}
+.notes p{margin:0 0 12px}
+.rules{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:12px}
+.rules li{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:14px 16px}
+.rules b{display:block;font-size:15px;margin-bottom:2px}
+.rules .src{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--mark);margin-bottom:4px}
+.rules p{margin:0;color:var(--ink-dim);font-size:14px}
+.tbl{overflow-x:auto;border:1px solid var(--rule);border-radius:10px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:460px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--rule);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-size:12px;font-weight:600;color:var(--ink-dim)}
+td:first-child{font-weight:600;white-space:nowrap}
+.notes ul.plain{padding-left:18px;margin:0}.notes ul.plain li{margin-bottom:6px}
+</style>
+
+<div class="page">
+  <div class="stage">
+    <div class="phone" id="phone">
+      <div class="top">
+        <span class="conn" title="Connected to OBS"></span>
+        <div class="coll" id="coll">Sunday Service<small>OBS · local network</small></div>
+        <button class="tag on" id="tagStream" aria-label="Stream status"><i></i><span id="tStream">LIVE 1:12:45</span></button>
+        <button class="tag on" id="tagRec" aria-label="Recording status"><i></i><span>REC</span></button>
+        <button class="gear" id="more" aria-label="More"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="19" r="1.3"/></svg></button>
+      </div>
+
+      <div class="body" id="body">
+        <!-- SWITCHER -->
+        <section class="view sel" id="vSwitch">
+          <div class="stick">
+            <div class="mons">
+              <div class="mon pv" id="monPv"><div id="mPv"></div><span class="t">PREVIEW</span><span class="fps" id="fpsPv"></span><span class="n" id="nPv"></span></div>
+              <div class="mon pg"><div id="mPg"></div><span class="t">PROGRAM</span><span class="fps" id="fpsPg"></span><span class="n" id="nPg"></span></div>
+            </div>
+            <div class="trans" id="trans">
+              <button id="cut">CUT</button>
+              <button id="take">TAKE <svg class="ta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg><small>Fade · 300 ms</small></button>
+            </div>
+          </div>
+          <div class="lbl"><span>Scenes <span class="h" id="sceneHint">· tap to preview</span></span><button id="btnScenes"></button></div>
+          <div class="keys" id="scenes"></div>
+        </section>
+
+        <!-- CAMERA -->
+        <section class="view" id="vCam">
+          <div class="chips" id="chips"></div>
+          <div class="stick camstick">
+            <div class="camwrap" id="camWrap">
+              <span class="peek" id="camPeek"></span>
+              <div class="mon" id="camMon"><div id="mCam"></div><span class="t" id="camT">ON AIR</span><span class="fps" id="fpsCam"></span><span class="n" id="nCam"></span></div>
+              <button class="camnav l" id="camPrev" aria-label="Previous camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+              <button class="camnav r" id="camNext" aria-label="Next camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+            </div>
+            <div class="camdots" id="camDots"></div>
+          </div>
+          <div class="pseg" role="tablist">
+            <button class="sel" data-face="fMove" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg>Move</button>
+            <button data-face="fPresets" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Presets</button>
+          </div>
+          <div class="face" id="fMove">
+            <div class="move">
+              <div><div class="dpad" id="dpad"></div><div class="pad" id="pad" hidden><div class="knob" id="knob"></div></div></div>
+              <div class="zoom">
+                <button data-zoom="1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg>Zoom in</button>
+                <button data-zoom="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8 11h6"/></svg>Zoom out</button>
+              </div>
+            </div>
+          </div>
+          <div class="face" id="fPresets" hidden>
+            <div class="lbl" style="margin-top:0"><span class="h" style="text-transform:none;letter-spacing:0">Tap to recall · hold to save over it</span><button id="btnAllPresets">Show all</button></div>
+            <div class="keys" id="presets"></div>
+          </div>
+          <div class="focus" id="focusRow">
+            <button data-focus="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 21v-8M8 4l4 3 4-3v5a4 4 0 0 1-8 0z"/></svg>Near</button>
+            <button id="btnAF" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="3"/></svg><span id="afL">Auto focus</span></button>
+            <button data-focus="1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 20l6-9 4 5 3-4 5 8z"/></svg>Far</button>
+          </div>
+          <div class="speed" id="speedBox"><span>Speed</span><div class="track"><i id="spF"></i><b id="spK"></b></div><span id="speedV"></span></div>
+        </section>
+
+        <!-- AUDIO -->
+        <section class="view" id="vAudio">
+          <div class="lbl" style="margin-top:14px"><span>Audio mixer</span><span class="bs"><button id="btnListen"></button><button id="btnAllAudio">Show all</button></span></div>
+          <div class="listening" id="listening" hidden><i></i>Playing OBS's monitoring on this phone</div>
+          <div id="mixer"></div>
+          <p class="empty">Listen plays the sources with the headphones lit. Their headphone button switches OBS monitoring for that source.</p>
+        </section>
+      </div>
+
+      <nav class="tabs">
+        <button class="sel" data-v="vSwitch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="14" width="5" height="6" rx="1"/><rect x="9.5" y="14" width="5" height="6" rx="1"/><rect x="16" y="14" width="5" height="6" rx="1"/></svg>Switcher</button>
+        <button data-v="vCam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M15 10l5-3v10l-5-3z"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg>Camera</button>
+        <button data-v="vAudio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 4v16M12 4v16M18 4v16"/><rect x="4" y="13" width="4" height="3" rx="1" fill="currentColor"/><rect x="10" y="7" width="4" height="3" rx="1" fill="currentColor"/><rect x="16" y="11" width="4" height="3" rx="1" fill="currentColor"/></svg>Audio</button>
+      </nav>
+
+      <div class="scrim" id="scrim"><div class="sheet" id="sheet"></div></div>
+      <div class="menu" id="menu"></div>
+      <div class="spage" id="sp1"></div>
+      <div class="spage" id="sp2"></div>
+      <div class="toast" id="toast"></div>
+    </div>
+    <div class="demo" role="group" aria-label="Pretend this phone is connected to">
+      <span>Pretend the phone is connected to</span>
+      <div class="dseg"><button class="sel" data-pc="mmic">MMIC PC<small>no scene switcher</small></button><button data-pc="smic">SMIC PC<small>has scene switcher</small></button></div>
+    </div>
+    <p class="hint">Example data throughout. Things to try: scroll the scenes and watch the monitors stay put · swipe the camera picture · switch Move and Presets · hold a preset · Listen on the Audio tab · the ⋮ menu and Settings · the LIVE tag, then hold to stop.</p>
+  </div>
+
+  <article class="notes">
+    <div class="eyebrow">obs-remote · app and settings proposal</div>
+    <h1>Make it look like the gear people already know</h1>
+    <p class="lede">The phone app already does the right things. What makes it hard to hand over is that everything shouts at the same volume. This keeps every behaviour that works today and changes what's on top.</p>
+
+    <h2>What's wrong now</h2>
+    <p>On the current Live screen the LIVE tag, the REC tag, TAKE, Stop stream, Stop recording, the program border and the program scene are all red. When everything is red, a volunteer can't tell what is on air from what is dangerous. Stop stream and Stop recording are as big as the scene buttons and sit where the thumb scrolls past. The parked "vision mixer" stash changed fonts and corners but kept that layout and that red, so it read as the same app restyled. The font question can go: use the system font, as OBS does.</p>
+
+    <h2>The rules, and where each comes from</h2>
+    <ol class="rules">
+      <li><span class="src">ATEM · tally</span><b>Red means on air, and nothing else</b><p>Red marks program: the monitor, the scene key, the LIVE tag. Green marks preview. Selection is white or blue, and a muted mic is amber. Stop buttons only turn red while you hold them.</p></li>
+      <li><span class="src">Stream Deck · Companion</span><b>One key for everything you press</b><p>Scenes and presets use the same key: picture on top, name below, a lit border for its state.</p></li>
+      <li><span class="src">ATEM Mini</span><b>CUT and TAKE, side by side</b><p>TAKE is a white key with the transition printed on it, like AUTO on a switcher, with CUT next to it. Both stay pinned with the monitors.</p></li>
+      <li><span class="src">Hardware covers</span><b>Ending the stream takes a deliberate press</b><p>Stream and recording live in the header tags. Tapping one opens a sheet: starting asks first, as now; stopping needs a one-second hold.</p></li>
+      <li><span class="src">ATEM Software Control</span><b>One job per tab</b><p>Switcher, Camera, Audio. CPU and dropped frames, the scene switcher and Refresh camera move into the ⋮ menu.</p></li>
+      <li><span class="src">The current app</span><b>Icons always come with a word</b><p>Same line-icon set as today. Every icon has a label beside it, except the ones everyone knows (⋮, back, star). Scene and preset keys get no icon, because their picture is the icon. CUT and TAKE stay words, as on a switcher.</p></li>
+      <li><span class="src">OBS</span><b>OBS's words, OBS's order</b><p>Scenes, Audio mixer, Studio Mode, Transition, and the scene collection name in the header. With Studio Mode off, the preview and TAKE disappear and tapping a scene cuts to it.</p></li>
+    </ol>
+
+    <h2>Kept exactly as the current app does it</h2>
+    <ul class="plain">
+      <li><b>Pinned pictures.</b> Preview and program (now with CUT and TAKE) stay at the top while the scenes scroll. On the Camera tab the camera picture stays pinned while the controls scroll.</li>
+      <li><b>Swipe between cameras.</b> The picture follows your finger, the next camera's name peeks in, and it wraps round. The arrows fade after three seconds. Up and down still scrolls.</li>
+      <li><b>Scrolling never moves anything.</b> Direction, zoom and focus buttons wait 120 ms on a touch, so a scroll is recognised first. The joystick only steers from its middle or on a sideways push. The speed bar ignores taps and only follows a sideways drag. A preset hold is cancelled once your finger moves.</li>
+      <li><b>Presets.</b> Show all and Main only, tap to recall, hold to save the current position over it after a confirmation.</li>
+      <li><b>Listen</b> on the Audio tab plays OBS's monitoring on the phone, and each source's headphone button switches its OBS monitoring. Show all and Live only on the mixer, as now.</li>
+      <li><b>Joystick or buttons</b>, chosen in Settings. Focus Near, Auto and Far, and the speed bar, stay at the bottom of the Camera tab.</li>
+    </ul>
+
+    <h2>Move and presets, without stacking one on the other</h2>
+    <p>Moving the camera and recalling presets are equally important, and both need room. Under the camera picture there's one panel with two faces, <b>Move</b> and <b>Presets</b>, and a switch at the top of it. Each face gets the full width, so neither is squeezed and neither sits below the other. The phone remembers which face you used last. Focus and speed sit under both faces, so they never move.</p>
+    <p>The cost is one tap to go from recalling a preset to nudging it. In landscape, or on a tablet, there's room for both side by side, so the switch can go away there.</p>
+
+    <h2>Scenes: no setup needed</h2>
+    <p>Out of the box every scene is a key, and the monitors stay pinned while you scroll through them. Nobody has to star anything. If the list gets long, tap <b>Pick favourites</b> and star the ones that matter. From then on only starred scenes are keys, plus whatever is on air or in preview, and the last key opens the full list with search. Stars are saved in OBS, so every phone gets the same keys.</p>
+    <p>Scene thumbnails refresh while the Switcher tab is open, and again whenever you tap a scene. The preview and program monitors refresh at the Picture setting's rate (Smooth 25 fps, Balanced 10, Data saver 2), since those pictures are already being fetched.</p>
+
+    <h2>Settings and the ⋮ menu</h2>
+    <ol class="rules">
+      <li><span class="src">Phone settings apps</span><b>A real screen with a back arrow</b><p>Rows with values on the right and a chevron where there's more. No folding groups.</p></li>
+      <li><span class="src">New</span><b>Say who a change affects</b><p>Three sections: Connection; This phone (picture, camera controls); and OBS, marked "Changes it for every phone" (Studio Mode, fixing frozen NDI cameras).</p></li>
+      <li><span class="src">Phone settings apps</span><b>Changes apply when you tap</b><p>No Save button. Only connecting to a different PC has one, because that's the one change that drops the connection.</p></li>
+      <li><span class="src">The installer's QR code</span><b>Hide the plumbing</b><p>To change PC you scan the setup window's QR code. Address, port and password are under "Enter the details by hand".</p></li>
+      <li><span class="src">OBS status bar</span><b>The ⋮ menu holds the live extras</b><p>CPU, fps and dropped frames, the scene switcher (only where OBS has the plugin, so SMIC yes, MMIC never), Refresh camera on the Camera tab, and Settings.</p></li>
+    </ol>
+    <p>Removed from today's settings: the scene show/hide grid (replaced by favourites), the camera name and picture section (OBS source names are used), and the "show scene switcher" and "show audio" toggles.</p>
+
+    <h2>What changes in the code</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Area</th><th>Now</th><th>Proposed</th></tr></thead>
+      <tbody>
+        <tr><td>Header</td><td>Big LIVE and REC pills</td><td>Small status tags; tap opens the output sheet</td></tr>
+        <tr><td>Output</td><td>Two big red buttons mid-page</td><td>Sheet: confirm to start, hold to stop</td></tr>
+        <tr><td>Tabs</td><td>Live, Camera</td><td>Switcher, Camera, Audio</td></tr>
+        <tr><td>Pinned area</td><td>Preview and program</td><td>Preview, program, CUT and TAKE</td></tr>
+        <tr><td>Scenes</td><td>Text buttons, two columns</td><td>Keys with thumbnails, three columns; favourites optional</td></tr>
+        <tr><td>Camera</td><td>D-pad, then presets below</td><td>One panel: Move or Presets. Same swipe, same pinned picture</td></tr>
+        <tr><td>D-pad middle</td><td>Red stop</td><td>Grey stop (releasing already stops; this is the spare)</td></tr>
+        <tr><td>Extras</td><td>Stats, scene switcher, Refresh camera inline</td><td>In the ⋮ menu</td></tr>
+        <tr><td>Settings</td><td>One sheet, folding groups, Save &amp; connect</td><td>Full page in three sections; changes apply at once</td></tr>
+      </tbody>
+    </table></div>
+
+    <h2>Decided</h2>
+    <ul class="plain">
+      <li>No stars needed at setup; favourites are optional and shared through OBS.</li>
+      <li>Thumbnails: as above. CUT stays. Cameras use their OBS source names.</li>
+      <li>The setup window gets the same treatment after the phone app is built.</li>
+    </ul>
+  </article>
+</div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+/* ---------- drawn example pictures (no images) on a 160x90 canvas ---------- */
+const room=b=>`<rect width="160" height="90" fill="#cdbfa6"/><rect y="62" width="160" height="28" fill="#7a5a3c"/>${b}`;
+const person=(x,y,s,c)=>`<g transform="translate(${x} ${y}) scale(${s})"><circle cx="0" cy="-22" r="9" fill="#d9a27e"/><path d="M-9-31a9 9 0 0 1 18 0z" fill="#2a2420"/><path d="M-16 8v-18a8 8 0 0 1 8-8h16a8 8 0 0 1 8 8v18z" fill="${c}"/></g>`;
+const lectern=(x,y,s)=>`<g transform="translate(${x} ${y}) scale(${s})"><rect x="-22" y="0" width="44" height="6" fill="#8a5a33"/><path d="M-16 6h32l-4 34h-24z" fill="#6d4423"/></g>`;
+const slide=(x,y,w,h)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#f3f4f6"/><rect x="${x+w*.08}" y="${y+h*.12}" width="${w*.5}" height="${h*.1}" fill="#2b4a8b"/>${[0,1,2,3].map(i=>`<rect x="${x+w*.08}" y="${y+h*(.34+i*.14)}" width="${w*.7}" height="${h*.05}" fill="#a9b0bd"/>`).join("")}`;
+const card=(t,bg)=>`<rect width="160" height="90" fill="${bg}"/><text x="80" y="52" text-anchor="middle" font-family="system-ui,sans-serif" font-size="15" font-weight="600" fill="#fff">${t}</text>`;
+const svg=b=>`<svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice">${b}</svg>`;
+const crowd=`<rect width="160" height="90" fill="#3b2b25"/>`+Array.from({length:18},(_,i)=>person(12+(i%9)*17,58+Math.floor(i/9)*24,.55,["#24344f","#7a2d33","#3e5a3b","#555"][i%4])).join("");
+const PIC={
+  "Main camera":room(person(70,58,1.5,"#24344f")+lectern(70,58,1.3)+person(130,70,1.1,"#7a2d33")),
+  "Wide shot":room(slide(98,14,52,32)+person(52,58,.8,"#24344f")+lectern(52,58,.7)+person(78,62,.7,"#7a2d33")+`<rect y="78" width="160" height="12" fill="#3b2b25"/>`),
+  "Slides":slide(0,0,160,90),
+  "Speaker + slides":`<rect width="160" height="90" fill="#1d2230"/>`+slide(64,12,90,60)+`<rect width="58" height="90" fill="#cdbfa6"/><rect y="62" width="58" height="28" fill="#7a5a3c"/>`+person(29,70,.9,"#24344f"),
+  "Break":card("Back in a few minutes","#2c4a63"),
+  "Ending":card("Thank you for joining","#3b2d4f"),
+  "Announcements":card("Announcements","#24503f"),
+  "Donations":card("Give online","#4a3a1c"),
+  "Questions":room(person(55,64,1.1,"#24344f")+person(105,64,1.1,"#7a2d33")),
+  "Balcony camera":crowd,
+  "Interview":`<rect width="160" height="90" fill="#2a2f3a"/>`+person(50,80,1.6,"#24344f")+person(112,80,1.6,"#7a2d33"),
+  "Music":card("♪","#3a2340"),
+  "Lower third test":room(person(80,66,1.4,"#24344f")+`<rect x="10" y="64" width="100" height="14" fill="#1f3d7a"/>`),
+  "Countdown":card("Starting soon","#5a3b22"),
+  "Test card":`<rect width="160" height="90" fill="#111"/>`+["#ddd","#dd3","#3dd","#3d3","#d3d","#d33","#33d"].map((c,i)=>`<rect x="${i*160/7}" width="${160/7+.5}" height="68" fill="${c}"/>`).join(""),
+};
+const scenes=Object.keys(PIC);
+// presets per camera; main = has a thumbnail (shown by default), the rest appear under Show all
+const PRE={
+  "Lectern":room(person(80,62,1.9,"#24344f")+lectern(80,62,1.6)),
+  "Speaker close":`<rect width="160" height="90" fill="#cdbfa6"/>`+person(80,100,3,"#24344f"),
+  "Guest":room(person(80,66,1.8,"#7a2d33")),
+  "Wide":PIC["Wide shot"],"Slides":slide(10,6,140,78),"Audience":crowd,
+};
+const cams=[
+  {n:"Cam 1",scene:"Main camera",presets:[["Lectern",1],["Speaker close",1],["Guest",1],["Wide",1],["Slides",1],["Audience",1],["Door",0],["Choir",0],["Stairs",0]],at:"Lectern"},
+  {n:"Cam 2",scene:"Wide shot",presets:[["Wide",1],["Audience",1],["Slides",1],["Fire exit",0]],at:"Wide"},
+  {n:"Balcony",scene:"Balcony camera",presets:[["Audience",1],["Lectern",1],["Balcony rail",0]],at:"Audience"},
+];
+const st={pgm:"Main camera",pvw:"Wide shot",stream:true,rec:true,t0:Date.now()-4365000,cam:0,face:"fMove",
+  studio:true,fav:new Set(),hasAss:false,ass:false,quality:"Balanced",ctrl:"Buttons",autofix:true,host:"192.168.1.50",
+  speed:1,af:true,showAllPresets:false,listen:false,showAllA:false};
+let tt;function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("show"),1700)}
+function buzz(ms=12){try{navigator.vibrate&&navigator.vibrate(ms)}catch{}}
+
+/* ---------- Switcher ---------- */
+const FPS={"Smooth":"25 fps","Balanced":"10 fps","Data saver":"2 fps"};
+function renderSwitch(){
+  $("monPv").hidden=!st.studio;$("trans").hidden=!st.studio;
+  document.querySelector(".mons").style.gridTemplateColumns=st.studio?"1fr 1fr":"1fr";
+  $("sceneHint").textContent=st.studio?"· tap to preview":"· tap to cut";
+  $("mPv").innerHTML=svg(PIC[st.pvw]);$("nPv").textContent=st.pvw;
+  $("mPg").innerHTML=svg(PIC[st.pgm]);$("nPg").textContent=st.pgm;
+  $("fpsPv").textContent=$("fpsPg").textContent=$("fpsCam").textContent=FPS[st.quality];
+  const starred=st.fav.size>0;
+  // no stars: every scene is a key. Stars: starred keys, plus whatever is live, plus "All scenes".
+  const shown=starred?scenes.filter(s=>st.fav.has(s)||s===st.pgm||(st.studio&&s===st.pvw)):scenes;
+  $("scenes").innerHTML=shown.map(s=>{const c=s===st.pgm?"pg":(st.studio&&s===st.pvw)?"pv":"";
+    return `<button class="key ${c}" data-s="${s}"><div class="th">${svg(PIC[s])}</div><div class="kn">${s}</div>${c?`<span class="badge">${c==="pg"?"PGM":"PVW"}</span>`:""}</button>`}).join("")+
+    (starred?`<button class="key allk" data-all><div class="th"><span>${scenes.length}</span></div><div class="kn">All scenes</div></button>`:"");
+  $("btnScenes").innerHTML=star(starred)+(starred?`${st.fav.size} favourites`:"Pick favourites");
+}
+$("btnScenes").onclick=()=>showAll();
+$("scenes").addEventListener("click",e=>{if(e.target.closest("[data-all]"))return showAll();
+  const b=e.target.closest("[data-s]");if(!b)return;useScene(b.dataset.s)});
+function useScene(s){
+  if(s===st.pgm){toast("Already on air");return}
+  if(!st.studio){st.pgm=s;renderSwitch();renderCam();toast("Cut to "+s);return}
+  st.pvw=s;renderSwitch()}
+function swap(){[st.pgm,st.pvw]=[st.pvw,st.pgm];renderSwitch();renderCam()}
+$("take").onclick=()=>{buzz();swap();toast("Fade to "+st.pgm)};
+$("cut").onclick=()=>{buzz();swap();toast("Cut to "+st.pgm)};
+
+/* ---------- Camera ---------- */
+const cur=()=>cams[st.cam];
+function renderCam(){
+  $("chips").innerHTML=cams.map((c,i)=>`<button class="chip ${i===st.cam?"sel":""}" data-c="${i}"><span class="d"></span>${c.n}${c.scene===st.pgm?'<span class="air">ON AIR</span>':""}</button>`).join("");
+  const c=cur(),onAir=c.scene===st.pgm;
+  $("camMon").className="mon"+(onAir?" pg":"");$("camT").hidden=!onAir;
+  $("mCam").innerHTML=svg(PRE[c.at]||PIC[c.scene]);$("nCam").textContent=c.n;
+  $("camDots").innerHTML=cams.map((_,i)=>`<i class="${i===st.cam?"on":""}"></i>`).join("");
+  renderPresets();
+}
+function renderPresets(){
+  const list=cur().presets.filter(p=>st.showAllPresets||p[1]);
+  $("btnAllPresets").textContent=st.showAllPresets?"Main only":"Show all";
+  $("presets").innerHTML=list.map(([n,main],i)=>`<button class="key ${cur().at===n?"hit":""}" data-p="${n}"><div class="th">${PRE[n]?svg(PRE[n]):cur().presets.indexOf(cur().presets.find(p=>p[0]===n))+1}</div><div class="kn">${n}</div></button>`).join("");
+}
+$("btnAllPresets").onclick=()=>{st.showAllPresets=!st.showAllPresets;renderPresets()};
+function selectCam(i){st.cam=(i+cams.length)%cams.length;renderCam();$("chips").querySelector(".sel")?.scrollIntoView({block:"nearest",inline:"nearest",behavior:"smooth"})}
+$("chips").addEventListener("click",e=>{const b=e.target.closest("[data-c]");if(b)selectCam(+b.dataset.c)});
+// Move | Presets
+document.querySelector(".pseg").addEventListener("click",e=>{const b=e.target.closest("[data-face]");if(!b)return;
+  st.face=b.dataset.face;document.querySelectorAll(".pseg button").forEach(x=>x.classList.toggle("sel",x===b));
+  $("fMove").hidden=st.face!=="fMove";$("fPresets").hidden=st.face!=="fPresets"});
+
+// Arrows fade after 3 s untouched; any touch on the picture brings them back (as now)
+let wakeT;function camWake(){$("camWrap").classList.remove("idle");clearTimeout(wakeT);wakeT=setTimeout(()=>$("camWrap").classList.add("idle"),3000)}
+camWake();$("camWrap").addEventListener("pointerdown",camWake);
+// Swipe the picture sideways for the next/previous camera (wraps). Ported from the current app: only a mostly
+// sideways move counts, up/down still scrolls (touch-action:pan-y), the next camera's name peeks in.
+(()=>{
+  const mon=$("camMon"),peek=$("camPeek");let sx=0,sy=0,id=null,drag=false,dx=0,raf=0,vx=0,lx=0,lt=0,busy=false;
+  const target=dir=>cams[(st.cam+dir+cams.length)%cams.length];
+  const paint=()=>{raf=0;const w=mon.offsetWidth||1;mon.style.transform=`translateX(${dx}px)`;mon.style.opacity=String(1-Math.min(.5,Math.abs(dx)/w*.6));
+    const t=Math.abs(dx)>12?target(dx<0?1:-1):null;peek.textContent=t?(dx<0?`${t.n} ›`:`‹ ${t.n}`):"";peek.className="peek "+(dx<0?"r":"l");
+    peek.style.opacity=t?String(Math.min(1,Math.abs(dx)/(w*.25))):"0"};
+  const settle=async(to,ms)=>{const from=mon.style.transform||"none",fo=mon.style.opacity||"1";
+    const a=mon.animate([{transform:from,opacity:fo},{transform:to,opacity:to==="none"?1:.4}],{duration:ms,easing:"cubic-bezier(.2,.8,.2,1)"});
+    mon.style.transform=to==="none"?"":to;mon.style.opacity=to==="none"?"":".4";try{await Promise.race([a.finished,sleep(ms+60)])}catch{}};
+  const go=async dir=>{if(busy)return;busy=true;const w=mon.offsetWidth||1;
+    await settle(`translateX(${-dir*w}px)`,140);selectCam(st.cam+dir);
+    mon.style.transform=`translateX(${dir*w*.35}px)`;mon.style.opacity=".4";await settle("none",240);busy=false};
+  const end=async()=>{id=null;if(!drag)return;drag=false;if(raf){cancelAnimationFrame(raf);raf=0}
+    peek.style.opacity="0";const w=mon.offsetWidth||1,fast=Math.abs(vx)>.5&&Math.sign(vx)===Math.sign(dx);
+    if(Math.abs(dx)<w*.25&&!fast){await settle("none",220);return}await go(dx<0?1:-1)};
+  $("camPrev").onclick=()=>{buzz();go(-1)};$("camNext").onclick=()=>{buzz();go(1)};
+  mon.addEventListener("pointerdown",e=>{if(!e.isPrimary||e.button>0||busy)return;id=e.pointerId;sx=lx=e.clientX;sy=e.clientY;lt=e.timeStamp;dx=0;vx=0;drag=false});
+  mon.addEventListener("pointermove",e=>{if(e.pointerId!==id)return;const mx=e.clientX-sx,my=e.clientY-sy;
+    if(!drag){if(Math.abs(mx)>8&&Math.abs(mx)>Math.abs(my)){drag=true;try{mon.setPointerCapture(id)}catch{}}else{if(Math.abs(my)>10)id=null;return}}
+    const dt=e.timeStamp-lt;if(dt>0)vx=.7*vx+.3*((e.clientX-lx)/dt);lx=e.clientX;lt=e.timeStamp;dx=mx;if(!raf)raf=requestAnimationFrame(paint)});
+  mon.addEventListener("pointerup",e=>{if(e.pointerId===id)end()});
+  mon.addEventListener("pointercancel",e=>{if(e.pointerId===id){dx=0;end()}});
+})();
+
+// Hold buttons, ported: a touch waits 120 ms before moving, so a scroll that starts on a button never nudges the camera
+const HOLD_DELAY=120;
+function holdButton(btn,start,stop){let held=false,timer=0;
+  btn.addEventListener("pointerdown",e=>{try{btn.setPointerCapture(e.pointerId)}catch{}
+    const go=()=>{timer=0;held=true;buzz();btn.classList.add("held");start()};
+    if(e.pointerType==="touch")timer=setTimeout(go,HOLD_DELAY);else go()});
+  const end=()=>{clearTimeout(timer);timer=0;if(!held)return;held=false;btn.classList.remove("held");stop&&stop()};
+  ["pointerup","pointercancel","lostpointercapture"].forEach(ev=>btn.addEventListener(ev,end));
+  btn.addEventListener("contextmenu",e=>e.preventDefault())}
+const arrow=r=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="transform:rotate(${r}deg)"><path d="M6 15l6-6 6 6"/></svg>`;
+const DIRS=[-45,0,45,-90,null,90,-135,180,135];
+$("dpad").innerHTML=DIRS.map(r=>r===null?`<button class="stop" aria-label="Stop moving"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg></button>`:`<button class="${r%90?"d":""}" aria-label="Move">${arrow(r)}</button>`).join("");
+$("dpad").querySelectorAll("button:not(.stop)").forEach(b=>holdButton(b,()=>{},()=>{}));
+$("dpad").querySelector(".stop").onclick=()=>{buzz(30);toast("Stopped")};
+document.querySelectorAll("[data-zoom],[data-focus]").forEach(b=>holdButton(b,()=>{},()=>{}));
+$("btnAF").onclick=()=>{st.af=!st.af;$("btnAF").classList.toggle("on",st.af);$("afL").textContent=st.af?"Auto focus":"Manual focus"};
+// joystick, ported: steers from the middle, or once a push goes sideways; a vertical swipe on the outer ring scrolls
+(()=>{const pad=$("pad"),knob=$("knob");let pid=null,steer=false,sx=0,sy=0;
+  const at=e=>{const r=pad.getBoundingClientRect(),R=r.width/2;let x=(e.clientX-r.left-R)/R,y=(e.clientY-r.top-R)/R;const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}
+    knob.style.transform=`translate(${x*R*.7}px,${y*R*.7}px)`};
+  const take=e=>{steer=true;pad.classList.add("active");buzz();at(e)};
+  pad.addEventListener("pointerdown",e=>{if(pid!==null)return;pid=e.pointerId;try{pad.setPointerCapture(pid)}catch{}
+    const r=pad.getBoundingClientRect(),R=r.width/2;sx=e.clientX;sy=e.clientY;steer=false;
+    if(e.pointerType!=="touch"||Math.hypot(e.clientX-r.left-R,e.clientY-r.top-R)<R*.45)take(e)});
+  pad.addEventListener("pointermove",e=>{if(e.pointerId!==pid)return;if(steer){at(e);return}
+    const dx=Math.abs(e.clientX-sx),dy=Math.abs(e.clientY-sy);if(dx+dy>6&&dx>dy)take(e)});
+  pad.addEventListener("touchmove",e=>{if(steer)e.preventDefault()},{passive:false});
+  const end=e=>{if(e.pointerId!==pid)return;pid=null;steer=false;pad.classList.remove("active");knob.style.transform=""};
+  pad.addEventListener("pointerup",end);pad.addEventListener("pointercancel",end);pad.addEventListener("lostpointercapture",end)})();
+function applyCtrl(){$("pad").hidden=st.ctrl!=="Joystick";$("dpad").hidden=st.ctrl==="Joystick"}
+// speed bar, ported: ignores taps, only a sideways drag changes it, relative to where the finger started
+function renderSpeed(){const p=(st.speed-.05)/.95*100;$("spF").style.width=p+"%";$("spK").style.left=p+"%";$("speedV").textContent=Math.round(st.speed*100)+"%"}
+(()=>{const box=$("speedBox"),tr=box.querySelector(".track");let id=null,sx=0,sy=0,v0=0,drag=false;
+  box.addEventListener("pointerdown",e=>{if(!e.isPrimary||e.button>0)return;id=e.pointerId;sx=e.clientX;sy=e.clientY;v0=st.speed;drag=false;try{box.setPointerCapture(id)}catch{}});
+  box.addEventListener("pointermove",e=>{if(e.pointerId!==id)return;const dx=e.clientX-sx,dy=e.clientY-sy;
+    if(!drag){if(Math.abs(dx)>6&&Math.abs(dx)>Math.abs(dy))drag=true;else{if(Math.abs(dy)>10)id=null;return}}
+    st.speed=Math.min(1,Math.max(.05,Math.round((v0+dx/tr.offsetWidth*.95)/.05)*.05));renderSpeed()});
+  box.addEventListener("touchmove",e=>{if(drag&&id!==null)e.preventDefault()},{passive:false});
+  const end=e=>{if(e.pointerId===id){id=null;drag=false}};box.addEventListener("pointerup",end);box.addEventListener("pointercancel",end)})();
+// presets, ported: tap recalls; hold 650 ms asks to save over it; moving the finger cancels the hold
+(()=>{let timer=null,fired=false,xy=null;const P=$("presets");
+  P.addEventListener("pointerdown",e=>{const b=e.target.closest("[data-p]");if(!b)return;fired=false;xy=[e.clientX,e.clientY];
+    timer=setTimeout(()=>{fired=true;buzz(40);b.classList.add("saving");confirmSheet(`Overwrite “${b.dataset.p}”?`,`Saves ${cur().n}'s current position into this preset. The old position is lost.`,"Save position",()=>toast("Preset saved"),()=>b.classList.remove("saving"))},650)});
+  P.addEventListener("pointermove",e=>{if(timer&&xy&&Math.hypot(e.clientX-xy[0],e.clientY-xy[1])>12){clearTimeout(timer);timer=null}});
+  ["pointerup","pointercancel","pointerleave"].forEach(ev=>P.addEventListener(ev,()=>{clearTimeout(timer);timer=null}));
+  P.addEventListener("contextmenu",e=>e.preventDefault());
+  P.addEventListener("click",e=>{const b=e.target.closest("[data-p]");if(!b||fired)return;buzz();cur().at=b.dataset.p;renderCam();toast("Moving to "+b.dataset.p)})})();
+
+/* ---------- Audio ---------- */
+const chans=[{n:"Lectern mic",lvl:.78,mon:true,live:true},{n:"Radio mic",lvl:.55,live:true},{n:"Desktop audio",lvl:.4,live:true},{n:"Hall ambience",lvl:.3,muted:true,live:true},{n:"Music bed",lvl:.2},{n:"Zoom call",lvl:.1}];
+const IC={spk:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>',
+  spkOff:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>',
+  hp:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z"/></svg>'};
+function renderMixer(){
+  $("btnAllAudio").textContent=st.showAllA?"Live only":"Show all";
+  $("btnListen").className=st.listen?"on":"";$("btnListen").innerHTML=IC.hp+(st.listen?"Stop":"Listen");$("listening").hidden=!st.listen;
+  $("mixer").innerHTML=chans.map((c,i)=>!c.live&&!st.showAllA?"":`<div class="ch ${c.muted?"muted":""}"><div class="chn"><b>${c.n}<span id="db${i}"></span></b><div class="meter"><i id="m${i}"></i></div></div>
+    <button class="mon-b ${c.mon?"on":""}" data-mon="${i}" aria-label="Monitor ${c.n}" title="${c.mon?"Heard when listening":"Not heard when listening"}">${IC.hp}</button>
+    <button class="mute" data-m="${i}">${c.muted?IC.spkOff+"Muted":IC.spk+"On"}</button></div>`).join("");
+}
+$("mixer").addEventListener("click",e=>{const m=e.target.closest("[data-m]"),h=e.target.closest("[data-mon]");
+  if(m){buzz();chans[m.dataset.m].muted=!chans[m.dataset.m].muted;renderMixer()}
+  if(h){buzz();const c=chans[h.dataset.mon];c.mon=!c.mon;renderMixer();toast(c.mon?c.n+": monitoring on in OBS":c.n+": monitoring off in OBS")}});
+$("btnListen").onclick=()=>{buzz();st.listen=!st.listen;renderMixer()};
+$("btnAllAudio").onclick=()=>{st.showAllA=!st.showAllA;renderMixer()};
+const reduce=matchMedia("(prefers-reduced-motion:reduce)").matches;
+setInterval(()=>{chans.forEach((c,i)=>{const el=$("m"+i);if(!el)return;
+  const v=c.muted?0:Math.max(0,Math.min(1,c.lvl+(reduce?0:(Math.random()-.5)*.16)));
+  el.style.transform=`scaleX(${1-v})`;$("db"+i).textContent=c.muted?"—":(-60+v*60).toFixed(1)+" dB"})},reduce?1000:120);
+
+/* ---------- tabs ---------- */
+document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(!b)return;
+  document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("sel",x===b));
+  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("sel",v.id===b.dataset.v));
+  $("body").scrollTop=0;if(b.dataset.v==="vCam")camWake()});
+
+/* ---------- sheets ---------- */
+function sheet(html,bind){$("sheet").innerHTML=html;$("scrim").classList.add("show");bind&&bind()}
+const closeSheet=()=>$("scrim").classList.remove("show");
+$("scrim").addEventListener("click",e=>{if(e.target===$("scrim")){closeSheet();onSheetCancel&&onSheetCancel()}});
+let onSheetCancel=null;
+function confirmSheet(title,text,ok,onOk,onCancel){onSheetCancel=onCancel;
+  sheet(`<h3>${title}</h3><p>${text}</p><div class="sbtns"><button id="shNo">Cancel</button><button class="pri" id="shOk">${ok}</button></div>`,
+    ()=>{$("shNo").onclick=()=>{closeSheet();onCancel&&onCancel()};$("shOk").onclick=()=>{closeSheet();onCancel&&onCancel();onOk()}})}
+
+/* ---------- output: tags, sheet, hold to stop ---------- */
+const fmt=ms=>{const s=Math.floor(ms/1000);return `${Math.floor(s/3600)}:${String(Math.floor(s/60)%60).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`};
+function renderTags(){const t=fmt(Date.now()-st.t0);
+  $("tagStream").className="tag"+(st.stream?" on":"");$("tStream").textContent=st.stream?"LIVE "+t:"OFF AIR";
+  $("tagRec").className="tag"+(st.rec?" on":"");
+  if($("oStream")){$("oStream").innerHTML=st.stream?`<span class="live">Live</span> · ${t}`:"Not streaming";
+    $("oRec").innerHTML=st.rec?`<span class="live">Recording</span> · ${t}`:"Not recording";
+    document.querySelectorAll(".hold").forEach(b=>{const on=st[b.dataset.o];b.classList.toggle("go",!on);
+      b.querySelector("span").textContent=on?"Hold to stop":(b.dataset.o==="stream"?"Go live":"Record")})}}
+setInterval(renderTags,1000);
+function openOutput(){onSheetCancel=null;
+  sheet(`<h3>Stream and recording</h3><p>Starting asks first. Stopping needs a press and hold, so a stray tap can't end the service.</p>
+    <div class="out"><div class="oname">${I.broadcast}<div><b>Stream</b><span id="oStream"></span></div></div><button class="hold" data-o="stream"><i class="fill"></i><span></span></button></div>
+    <div class="out"><div class="oname">${I.rec}<div><b>Recording</b><span id="oRec"></span></div></div><button class="hold" data-o="rec"><i class="fill"></i><span></span></button></div>
+    <button class="closebar" id="outDone">Done</button>`,()=>{
+    $("outDone").onclick=closeSheet;renderTags();
+    document.querySelectorAll(".hold").forEach(b=>{let raf,start;const fill=b.querySelector(".fill");
+      const reset=()=>{cancelAnimationFrame(raf);fill.style.transform="scaleX(0)"};
+      b.addEventListener("click",()=>{const k=b.dataset.o;if(st[k])return;
+        confirmSheet(k==="stream"?"Start the stream?":"Start recording?",k==="stream"?"OBS will go live to the YouTube broadcast set up in OBS.":"OBS will start recording on the PC.",k==="stream"?"Go live":"Record",
+          ()=>{st[k]=true;if(k==="stream")st.t0=Date.now();renderTags();toast(k==="stream"?"Stream starting":"Recording started")})});
+      b.addEventListener("pointerdown",()=>{const k=b.dataset.o;if(!st[k])return;start=performance.now();
+        const step=now=>{const p=Math.min(1,(now-start)/1000);fill.style.transform=`scaleX(${p})`;
+          if(p<1)raf=requestAnimationFrame(step);else{reset();st[k]=false;renderTags();toast(k==="stream"?"Stream stopped":"Recording stopped")}};
+        raf=requestAnimationFrame(step)});
+      ["pointerup","pointerleave","pointercancel"].forEach(t=>b.addEventListener(t,reset))})})}
+$("tagStream").onclick=openOutput;$("tagRec").onclick=openOutput;
+
+/* ---------- ⋮ menu ---------- */
+const ico=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const I={shuffle:ico('<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>'),refresh:ico('<path d="M21 4v5h-5"/><path d="M20.1 15a8.5 8.5 0 1 1-1.9-8.9L21 9"/>'),
+  sliders:ico('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'),back:ico('<path d="M15 5l-7 7 7 7"/>'),
+  // from the current app's icon set
+  broadcast:ico('<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/>'),
+  rec:ico('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/>'),
+  wifi:ico('<path d="M2 8.8a15 15 0 0 1 20 0M5 12.4a10 10 0 0 1 14 0M8.5 15.9a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/>'),
+  phone:ico('<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18.5h2"/>'),
+  monitor:ico('<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>'),
+  info:ico('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>')};
+function openMenu(){
+  const onCam=$("vCam").classList.contains("sel");
+  $("menu").innerHTML=`<div class="stats"><div><b>9%</b><span>CPU</span></div><div><b>25.0</b><span>fps</span></div><div><b>3</b><span>Dropped</span></div></div>
+    ${st.hasAss?`<label class="mi">${I.shuffle}<span class="grow">Scene switcher<small>${st.ass?"On: switches scenes by itself":"Off: scenes change only when you switch"}</small></span><input type="checkbox" class="sw" id="mAss"${st.ass?" checked":""}></label>`:""}
+    ${onCam?`<button class="mi" id="mRefresh">${I.refresh}<span class="grow">Refresh camera<small>Reconnect ${cur().n}'s picture and control</small></span></button>`:""}
+    <button class="mi" id="mSettings">${I.sliders}<span class="grow">Settings</span></button>`;
+  $("menu").classList.add("show");
+  if($("mAss"))$("mAss").onchange=e=>{st.ass=e.target.checked;openMenu();toast(st.ass?"Scene switcher on":"Scene switcher off")};
+  if($("mRefresh"))$("mRefresh").onclick=()=>{closeMenu();const c=cur();
+    c.scene===st.pgm?confirmSheet(`Refresh ${c.n}?`,"This camera is ON AIR. Its picture will drop for a second or two while it reconnects.","Refresh",()=>toast("Reconnecting "+c.n+"…")):toast("Reconnecting "+c.n+"…")};
+  $("mSettings").onclick=()=>{closeMenu();showHome()};
+}
+const closeMenu=()=>$("menu").classList.remove("show");
+$("more").onclick=e=>{e.stopPropagation();$("menu").classList.contains("show")?closeMenu():openMenu()};
+$("phone").addEventListener("click",e=>{if(!e.target.closest("#menu,#more"))closeMenu()});
+
+/* ---------- full-screen pages ---------- */
+function page(id,title,body,bind,act){const el=$(id);
+  el.innerHTML=`<div class="sh"><button class="back" aria-label="Back">${I.back}</button><h3>${title}</h3>${act||""}</div><div class="sbody">${body}</div>`;
+  el.classList.add("show");el.querySelector(".back").onclick=()=>{el.classList.remove("show");if(id==="sp2"&&$("sp1").classList.contains("show"))showHome(true)};
+  el.querySelectorAll(".seg").forEach(g=>g.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+    g.querySelectorAll("button").forEach(x=>x.classList.toggle("sel",x===b));st[g.dataset.set]=b.textContent;bind?.seg?.(g.dataset.set)}));
+  el.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>SUB[b.dataset.go]());
+  bind?.init?.(el)}
+const seg=(key,opts)=>`<div class="seg" data-set="${key}" style="grid-template-columns:repeat(${opts.length},1fr)">${opts.map(o=>`<button class="${st[key]===o?"sel":""}">${o}</button>`).join("")}</div>`;
+const QNOTE={"Smooth":"25 fps. About 5 Mbit/s while the Switcher is open: fine on Wi-Fi.","Balanced":"10 fps. Good on most Wi-Fi.","Data saver":"2 fps. Use this on mobile data."};
+let scrollKeep=0;
+function showHome(refresh){
+  page("sp1","Settings",`
+    <div class="updc"><div><b>Version 1.12.0 is ready</b><span>You have 1.11.3. OBS keeps running while it updates.</span></div><button id="sUpd">Update</button></div>
+    <div class="sl">${I.wifi}Connection</div>
+    <div class="list"><button class="row nav" data-go="conn"><span class="dot"></span><span class="grow">Connected to ${st.hasAss?"SMIC":"Sunday Service"} PC<small>${st.host} · local network</small></span></button></div>
+    <div class="sl">${I.phone}This phone</div>
+    <div class="list">
+      <div class="rowx"><b>Picture</b>${seg("quality",["Smooth","Balanced","Data saver"])}</div>
+      <div class="rowx"><b>Camera controls</b>${seg("ctrl",["Buttons","Joystick"])}</div>
+    </div>
+    <div class="foot" id="qNote">${QNOTE[st.quality]}</div>
+    <div class="sl">${I.monitor}OBS <span class="who">Changes it for every phone</span></div>
+    <div class="list">
+      <label class="row"><span class="grow">Studio Mode<small>${st.studio?"Preview a scene first, then TAKE it":"Off: tapping a scene cuts to it"}</small></span><input type="checkbox" class="sw" id="sStudio"${st.studio?" checked":""}></label>
+      <label class="row"><span class="grow">Fix frozen NDI cameras<small>${st.autofix?"Watching Cam 1, Cam 2 and Balcony. No freezes today.":"Off"}</small></span><input type="checkbox" class="sw" id="sFix"${st.autofix?" checked":""}></label>
+    </div>
+    <div class="foot">Fixing runs on the OBS PC, even with no phone open. After 20 seconds of identical frames it reselects that camera's NDI source, at most once a minute.</div>
+    <div class="sl">${I.info}About</div>
+    <div class="list"><div class="row"><span class="grow">OBS Remote</span><span class="v">1.11.3</span></div><div class="row"><span class="grow">OBS Studio</span><span class="v">32.2</span></div></div>`,
+  {seg:k=>{if(k==="quality"){$("qNote").textContent=QNOTE[st.quality];renderSwitch()}else applyCtrl();toast(k==="quality"?"Picture: "+st.quality:"Camera controls: "+st.ctrl)},
+   init:el=>{
+    $("sStudio").onchange=e=>{st.studio=e.target.checked;renderSwitch();showHome(true);toast(st.studio?"Studio Mode on in OBS":"Studio Mode off in OBS")};
+    $("sFix").onchange=e=>{st.autofix=e.target.checked;showHome(true)};
+    $("sUpd").onclick=()=>toast("Updating to 1.12.0…");
+    const sb=el.querySelector(".sbody");if(refresh)sb.scrollTop=scrollKeep;sb.onscroll=()=>scrollKeep=sb.scrollTop}})}
+const qr=()=>{let s="";const f=(x,y)=>`<rect x="${x}" y="${y}" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1"/><rect x="${x+2}" y="${y+2}" width="3" height="3" fill="currentColor"/>`;
+  for(let y=0;y<21;y++)for(let x=0;x<21;x++){if((x<8&&y<8)||(x>12&&y<8)||(x<8&&y>12))continue;if((x*7+y*13+x*y)%5<2)s+=`<rect x="${x}" y="${y}" width="1" height="1" fill="currentColor"/>`}
+  return `<svg viewBox="-1 -1 23 23">${f(0,0)+f(14,0)+f(0,14)+s}</svg>`};
+const SUB={conn:()=>page("sp2","Connection",`
+    <div class="list" style="margin-top:12px"><div class="row"><span class="dot"></span><span class="grow">Connected<small>${st.hasAss?"SMIC":"Sunday Service"} PC · ${st.host} · local network</small></span></div></div>
+    <div class="sl">Connect to another PC</div>
+    <div class="list"><div class="qr">${qr()}<p><b>Scan the code on the PC</b>Open OBS Remote on that PC. Point this phone's camera at the QR code in its window.</p></div></div>
+    <details class="hand"><summary>Enter the details by hand</summary>
+      <div class="list" style="margin-top:6px">
+        <div class="fld"><label for="cHost">PC address</label><input id="cHost" value="${st.host}" inputmode="url" autocapitalize="off"></div>
+        <div class="fld"><label for="cPort">Port</label><input id="cPort" value="4455" inputmode="numeric"></div>
+        <div class="fld"><label for="cPw">Password</label><input id="cPw" type="password" value="example-password"></div>
+      </div>
+      <div class="foot">The password is in OBS, under Tools › WebSocket Server Settings.</div>
+      <button class="wide" id="cGo">Connect</button>
+    </details>`,
+  {init:()=>{$("cGo").onclick=()=>{st.host=$("cHost").value.trim()||st.host;$("sp2").classList.remove("show");showHome(true);toast("Connecting to "+st.host+"…")}}})};
+
+/* Scenes list: tap a row to use it, star it to make it a key. Opened from "Pick favourites" or the All scenes key. */
+const star=on=>`<svg viewBox="0 0 24 24" fill="${on?"currentColor":"none"}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1.1 6.2L12 17.4l-5.6 2.9 1.1-6.2L3 9.7l6.2-.9z"/></svg>`;
+function showAll(){
+  page("sp2","Scenes",`<input class="find" id="find" placeholder="Find a scene" autocomplete="off" aria-label="Find a scene">
+    <div class="list" id="allList">${scenes.map(s=>{const c=s===st.pgm?"pg":(st.studio&&s===st.pvw)?"pv":"";
+      return `<div class="srow ${c}" data-name="${s.toLowerCase()}"><button class="suse" data-use="${s}"><span class="sth">${svg(PIC[s])}</span><span class="grow">${s}${c?`<small>${c==="pg"?"On air":"In preview"}</small>`:""}</span></button><button class="star ${st.fav.has(s)?"on":""}" data-star="${s}" aria-label="Favourite ${s}">${star(st.fav.has(s))}</button></div>`}).join("")}</div>
+    <div class="foot" id="favFoot"></div>`,
+  {init:el=>{
+    const foot=()=>{$("favFoot").textContent=st.fav.size?`${st.fav.size} starred: only these are keys on the Switcher, plus whatever is live. Saved in OBS for every phone.`:"Nothing starred: every scene is a key on the Switcher. Star a few to keep the Switcher short.";
+      $("clearFav").hidden=!st.fav.size};
+    foot();
+    $("find").oninput=e=>{const q=e.target.value.toLowerCase();el.querySelectorAll(".srow").forEach(r=>r.hidden=!r.dataset.name.includes(q))};
+    $("clearFav").onclick=()=>{st.fav.clear();el.querySelectorAll(".star").forEach(f=>{f.classList.remove("on");f.innerHTML=star(false)});renderSwitch();foot()};
+    $("allList").onclick=e=>{const u=e.target.closest("[data-use]"),f=e.target.closest("[data-star]");
+      if(f){const s=f.dataset.star;st.fav.has(s)?st.fav.delete(s):st.fav.add(s);f.classList.toggle("on");f.innerHTML=star(st.fav.has(s));renderSwitch();foot();return}
+      if(u){$("sp2").classList.remove("show");useScene(u.dataset.use)}}}},
+  `<button class="act" id="clearFav">Clear stars</button>`)}
+
+/* demo: which PC */
+document.querySelector(".dseg").addEventListener("click",e=>{const b=e.target.closest("[data-pc]");if(!b)return;
+  document.querySelectorAll(".dseg button").forEach(x=>x.classList.toggle("sel",x===b));
+  st.hasAss=b.dataset.pc==="smic";$("coll").firstChild.textContent=st.hasAss?"SMIC Live":"Sunday Service";
+  if($("menu").classList.contains("show"))openMenu();toast(st.hasAss?"SMIC: scene switcher is in the ⋮ menu":"MMIC: no scene switcher anywhere")});
+
+renderSwitch();renderCam();renderMixer();renderTags();renderSpeed();applyCtrl();
+</script>
