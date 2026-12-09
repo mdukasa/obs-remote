@@ -162,6 +162,33 @@ class ObsStateCacheTests(unittest.TestCase):
             self.assertIn("pids", server.obs_state_cached())
 
 
+class PeersTests(unittest.TestCase):
+    def setUp(self):
+        server.PEERS.clear()
+
+    def test_others_only_and_they_expire(self):
+        server.peers_hello({"id": "phone-aaaa1", "name": "  Ali's\t phone ", "tab": "tabLive"}, now=1000)
+        others = server.peers_hello({"id": "phone-bbbb2", "name": "", "tab": "nonsense"}, tailscale=True, now=1010)
+        self.assertEqual([(p["name"], p["tab"], p["ago"]) for p in others], [("Ali's phone", "tabLive", 10)])
+        self.assertEqual(server.PEERS["phone-bbbb2"]["name"], "A phone")
+        self.assertIsNone(server.PEERS["phone-bbbb2"]["tab"])
+        self.assertEqual(server.peers_hello({"id": "phone-bbbb2"}, now=1000 + server.PEER_TTL + 1), [])
+
+    def test_away_leaves_at_once(self):
+        server.peers_hello({"id": "phone-aaaa1"}, now=1000)
+        server.peers_hello({"id": "phone-aaaa1", "away": True}, now=1001)
+        self.assertEqual(server.peers_hello({"id": "phone-bbbb2"}, now=1002), [])
+
+    def test_bad_id_refused_and_size_capped(self):
+        for bad in ("", "short", "has space in it", "x" * 41):
+            with self.assertRaises(ValueError):
+                server.peers_hello({"id": bad}, now=1000)
+        for i in range(100):
+            server.peers_hello({"id": "phone-%05d" % i}, now=1000 + i / 1000)
+        self.assertEqual(len(server.PEERS), 64)
+        self.assertIn("phone-00099", server.PEERS)
+
+
 class ObsLiveTests(unittest.TestCase):
     def live(self, stream, record):
         out = {"GetStreamStatus": stream, "GetRecordStatus": record}

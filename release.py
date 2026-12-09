@@ -1,4 +1,4 @@
-"""Publish a release of OBS Remote: the steps in docs/HOW-IT-WORKS.md (Updates), checked and done in order.
+"""Publish a release of OBS Remote: the steps in docs/FIELD-NOTES.md (Updates), checked and done in order.
 
     python release.py 1.15.0                 # or: patch / minor / major
     python release.py minor --prerelease     # try it on one PC first: py server.py update v1.15.0
@@ -20,7 +20,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = "mdukasa/obs-remote"  # the same as server.REPO
 CHANGELOG = os.path.join(HERE, "CHANGELOG.md")
-# Added under every release's notes while the installer is unsigned. Remove once SignPath signs it.
+# Added under every release's notes: the installer is unsigned (SignPath Foundation turned the application down, 2026-12-09).
 FOOTER = "The installer is still unsigned, so Windows may say *Windows protected your PC*: click **More info** → **Run anyway**."
 
 

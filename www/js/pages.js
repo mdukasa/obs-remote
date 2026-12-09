@@ -11,6 +11,7 @@ document.querySelectorAll("nav [data-tab]").forEach(b=>b.onclick=()=>{
   if(S.tab==="tabLive")loadSceneThumbs();
   if(S.tab==="tabAudio"&&obs.ready)loadMixerHidden().then(renderAudio);
   if(S.tab==="tabButtons"&&obs.ready)loadDock();
+  hello();  // other phones see which tab this one is on
   window.scrollTo(0,0)});
 
 /* ---------- ⋮ menu: stats, refresh camera, settings ---------- */
@@ -58,6 +59,7 @@ function openSettings(){
     <div class="list"><button class="row nav" id="sConn"><span class="cdot${obs.ready?"":" off"}"></span><span class="grow">${obs.ready?`Connected to ${esc(SECURE?location.hostname.split(".")[0]:cfg.host)}`:S.conn==="wait"?"Connecting…":"Not connected"}<small>${obs.ready?esc(S.collection||"OBS")+" · "+viaText():"Tap to check the PC's address and password"}</small></span></button></div>
     <div class="sl">${ICON.phone}This phone</div>
     <div class="list">
+      <label class="row"><span class="grow">Name<small>What other phones using OBS Remote see</small></span><input class="nm" id="sName" maxlength="30" autocomplete="off" placeholder="${esc(guessedName)}" value="${esc(S.phoneName)}"></label>
       <div class="rowx"><b>Picture</b>${segH("quality",[["smooth","Smooth"],["balanced","Balanced"],["saver","Data saver"]])}</div>
       <div class="rowx"><b>Camera controls</b>${segH("ctrl",[["buttons","Buttons"],["joystick","Joystick"]])}</div>
       <label class="row"><span class="grow">Keep the screen on<small>${canWake()?"While OBS Remote is open on screen":"Needs the PC's secure (https) address: see Tailscale in OBS Remote's window on the PC"}</small></span><input type="checkbox" class="sw" id="sAwake"${S.awake&&canWake()?" checked":""}${canWake()?"":" disabled"}></label>
@@ -76,6 +78,7 @@ function openSettings(){
       ${u&&!upd?`<button class="row" id="sCheck"><span class="grow">${u.update&&u.blocked?esc(u.latest)+" is available<small>"+esc(u.blocked)+"</small>":u.latest?"Up to date":"Couldn't check for updates<small>Is the OBS PC online?</small>"}</span><span class="v">Check now</span></button>`:""}
     </div>`,{bind:el=>{
     $("sConn").onclick=()=>openConnection(false);
+    $("sName").onchange=e=>{S.phoneName=e.target.value.replace(/\s+/g," ").trim().slice(0,30);store.set("phoneName",S.phoneName);hello()};
     $("sAwake").onchange=e=>{buzz();S.awake=e.target.checked;store.set("awake",S.awake);keepAwake()};
     el.querySelectorAll(".seg").forEach(g=>g.addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(!b)return;buzz();
       g.querySelectorAll("button").forEach(x=>x.classList.toggle("sel",x===b));const k=g.dataset.set;S[k]=b.dataset.v;store.set(k,S[k]);

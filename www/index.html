@@ -20,8 +20,11 @@
   <div class="ttl"><b id="title">OBS Remote</b><small id="sub">Connecting…</small></div>
   <button class="tag act" id="tagStream"><i></i><span class="tic" data-i="broadcast"></span><span id="tagStreamT">Go live</span></button>
   <button class="tag act" id="tagRec"><i></i><span class="tic" data-i="rec"></span><span id="tagRecT">Record</span></button>
+  <button class="icon-btn peers" id="btnPeers" hidden><i class="ic" data-i="people"></i><span id="peersN"></span></button>
   <button class="icon-btn" id="btnMore" aria-label="More"><i class="ic" data-i="more"></i></button>
-</div></header>
+</div>
+<button class="health" id="health" hidden><span class="hic" data-i="alert"></span><span id="healthT" class="ht"></span></button>
+</header>
 
 <main class="wrap">
   <div class="down" id="obsDown" hidden><span><b id="downT"></b><small id="downS"></small></span><button id="btnStartObs" hidden><i class="ic" data-i="power"></i>Start OBS</button></div>
@@ -116,6 +119,8 @@
 <script src="js/monitors.js"></script>
 <script src="js/ptz.js"></script>
 <script src="js/listen.js"></script>
+<script src="js/peers.js"></script>
+<script src="js/health.js"></script>
 <script src="js/pages.js"></script>
 <script src="js/main.js"></script>
 </body>

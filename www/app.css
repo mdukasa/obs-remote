@@ -44,6 +44,19 @@ header .wrap{display:flex;align-items:center;gap:8px;height:var(--hh)}
 .icon-btn:active{background:var(--key)}
 .icon-btn svg{width:22px;height:22px}
 .badge::after{content:"";position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:var(--warn)}
+/* health strip under the header (health.js): amber = keep an eye on it, red = act now */
+.health{display:flex;align-items:center;gap:8px;width:100%;max-width:560px;margin:0 auto;padding:8px 14px;border:0;border-top:1px solid;border-radius:0;font-size:13px;text-align:left;line-height:1.3}
+.health.warn{background:#2a1d0c;border-color:#9e6a03;color:#f3c77a}.health.bad{background:var(--pgm-dim);border-color:var(--pgm);color:#ffb4ae}
+.health .hic{line-height:0;flex:none}.health .hic svg{width:18px;height:18px}
+.health .ht{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.health b{font-weight:700}.health .hmore{opacity:.75}
+.hrow{display:flex;flex-direction:column;gap:3px;padding:10px 12px;margin-bottom:8px;border-radius:10px;border:1px solid var(--line);font-size:13px;color:var(--dim)}
+.hrow b{font-size:14px;color:var(--text)}.hrow.warn{border-color:#9e6a03}.hrow.warn b{color:#f3c77a}.hrow.bad{border-color:var(--pgm)}.hrow.bad b{color:#ffb4ae}
+/* other phones with the app open (peers.js) */
+.peers{gap:3px;align-items:center;color:var(--text);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;padding:8px 4px}
+.peers svg{width:20px;height:20px;color:var(--dim)}
+#peerList .row svg{width:18px;height:18px;color:var(--dim);flex:none}
+.sheet .peer-me{margin:12px 0 0;font-size:13px}.peer-me b{color:var(--text);font-weight:600}
+.row input.nm{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:42%;min-width:0;text-align:right}
 
 /* OBS closed / not answering (Start OBS: server.py /api/obs/start) */
 .down{display:flex;align-items:center;gap:12px;margin:12px 0 0;padding:12px;border-radius:10px;background:#2a1d0c;border:1px solid #9e6a03}

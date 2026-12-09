@@ -94,6 +94,29 @@ class SmokeTests(unittest.TestCase):
         self.page.click('nav [data-tab="%s"]' % name)
         self.page.wait_for_selector("#%s.sel" % name)
 
+    def test_health_strip_warns_of_dropped_frames(self):
+        self.assertTrue(self.page.locator("#health").is_hidden())
+        # the encoder starts skipping 10% of frames: the strip turns up, red, within a few polls
+        self.page.evaluate("""() => { let n = 0; window.__stats = () => { n += 50; return { outputTotalFrames: n, outputSkippedFrames: n / 10 }; }; }""")
+        self.page.wait_for_selector("#health.bad", timeout=10000)
+        self.assertIn("Encoder overloaded", self.page.inner_text("#health"))
+        self.page.click("#health")
+        self.assertIn("hardware encoder", self.page.inner_text("#healthList"))
+        self.page.click("#healthHide")
+        self.assertTrue(self.page.locator("#health").is_hidden())
+
+    def test_other_phones_are_listed(self):
+        server.PEERS.clear()
+        server.peers_hello({"id": "otherphone1", "name": "Ali's phone", "tab": "tabLive"})
+        self.page.evaluate("hello()")
+        self.page.wait_for_selector("#btnPeers:not([hidden])", timeout=5000)
+        self.assertEqual(self.page.inner_text("#peersN"), "1")
+        self.page.click("#btnPeers")
+        self.assertIn("Ali's phone", self.page.inner_text("#peerList"))
+        self.assertIn("On Switcher (same as you)", self.page.inner_text("#peerList"))
+        self.assertEqual(len(server.PEERS), 2)  # this page said hello too
+        server.PEERS.clear()
+
     def test_switcher_shows_scenes_with_tally(self):
         keys = self.page.locator("#scenes .key[data-scene]")
         self.assertEqual(keys.count(), 6)

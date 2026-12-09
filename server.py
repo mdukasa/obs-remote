@@ -457,7 +457,39 @@ def relaunch():
                      creationflags=flags, close_fds=True)
 
 
-PHONES = {}  # ip -> {"seen": time, "tailscale": bool}: see Handler.note_phone
+PHONES = {}  # ip -> {"seen": time, "tailscale": bool, "name": str}: see Handler.note_phone
+
+# Who else has the app open, so two people don't fight over the switcher. Each open page says hello every 15 s
+# (POST /api/hello) with its own random id, the name set in its Settings and the tab it's on, and gets back everyone
+# else. A page that stops saying hello (closed, locked, gone) drops off after PEER_TTL.
+PEERS = {}  # id -> {"name", "tab", "seen", "since", "tailscale"}
+PEER_TTL = 45
+PEER_TABS = {"tabLive", "tabCam", "tabAudio", "tabButtons"}
+_peers_lock = threading.Lock()
+
+
+def peers_hello(form, tailscale=False, now=None):
+    """Note this page and return the others: [{"id", "name", "tab", "ago", "since", "tailscale"}], newest first.
+    form = {"id", "name", "tab", "away"}; "away" (the page was hidden or closed) takes it off the list at once."""
+    now = time.time() if now is None else now
+    pid = str(form.get("id") or "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{8,40}", pid):
+        raise ValueError("bad id")
+    name = re.sub(r"\s+", " ", str(form.get("name") or "")).strip()[:40] or "A phone"
+    tab = form.get("tab") if form.get("tab") in PEER_TABS else None
+    with _peers_lock:
+        for k in [k for k, p in PEERS.items() if now - p["seen"] > PEER_TTL]:
+            del PEERS[k]
+        if form.get("away"):
+            PEERS.pop(pid, None)
+        else:
+            if pid not in PEERS and len(PEERS) >= 64:  # a flood can't grow it without end
+                del PEERS[min(PEERS, key=lambda k: PEERS[k]["seen"])]
+            p = PEERS.setdefault(pid, {"since": now})
+            p.update(name=name, tab=tab, seen=now, tailscale=bool(tailscale))
+        return sorted(({"id": k, "name": p["name"], "tab": p["tab"], "ago": int(now - p["seen"]),
+                        "since": int(now - p["since"]), "tailscale": p["tailscale"]}
+                       for k, p in PEERS.items() if k != pid), key=lambda p: p["since"])
 
 _csp = {"mtime": None, "value": ""}
 
@@ -524,7 +556,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         """A program on this PC (the setup window, the installer), not a phone."""
         return self.client_address[0].startswith("127.") and not self.via_tailnet
 
-    def note_phone(self, tailscale=None):
+    def over_tailscale(self):
+        """Did this phone come over Tailscale? See /api/net."""
+        try:
+            ip = ipaddress.ip_address(self.client_address[0])
+            ip = getattr(ip, "ipv4_mapped", None) or ip
+            return self.via_tailnet or (ip in ipaddress.ip_network("100.64.0.0/10") or ip in ipaddress.ip_network("fd7a:115c:a1e0::/48")
+                    or (not ip.is_loopback and str(ip) in own_addresses()
+                        and not local_client(str(ip), self.client_address[1], self.server.server_address[1])))
+        except ValueError:
+            return False
+
+    def note_phone(self, tailscale=None, name=None):
         """Remember which phones used the app lately, for the setup window's "phone connected" line."""
         ip = self.client_address[0]
         if self.via_tailnet:  # tailscale serve passes the phone's own address on
@@ -538,6 +581,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         p["seen"] = time.time()
         if tailscale is not None:
             p["tailscale"] = tailscale
+        if name:
+            p["name"] = name
 
     def do_GET(self):
         if self.path.split("?")[0] == "/ws" and self.via_tailnet:
@@ -550,7 +595,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self.send_json(403, {"error": "Not allowed"})
             now = time.time()
             return self.send_json(200, {"phones": sorted(
-                ({"ip": ip, "ago": int(now - p["seen"]), "tailscale": p["tailscale"]}
+                ({"ip": ip, "ago": int(now - p["seen"]), "tailscale": p["tailscale"], "name": p.get("name")}
                  for ip, p in list(PHONES.items()) if now - p["seen"] < 3600), key=lambda p: p["ago"])})
         if self.path.split("?")[0] == "/api/challenge":
             # One-time nonce for the X-OBS-Remote-Key of the next Listen / Start OBS / Go live / Update (auth.py).
@@ -570,14 +615,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             # source to this PC's OWN LAN address (seen at SMIC, 2026-11-22). A phone really on the LAN never has
             # that address, so it means Tailscale too. A browser on this PC opening its LAN address looks the same, but
             # then a program here owns the other end of the connection (local_client); routed traffic has none.
-            try:
-                ip = ipaddress.ip_address(self.client_address[0])
-                ip = getattr(ip, "ipv4_mapped", None) or ip
-                ts = self.via_tailnet or (ip in ipaddress.ip_network("100.64.0.0/10") or ip in ipaddress.ip_network("fd7a:115c:a1e0::/48")
-                      or (not ip.is_loopback and str(ip) in own_addresses()
-                          and not local_client(str(ip), self.client_address[1], self.server.server_address[1])))
-            except ValueError:
-                ts = False
+            ts = self.over_tailscale()
             self.note_phone(ts)
             return self.send_json(200, {"tailscale": ts})
         if self.path.split("?")[0] == "/api/youtube":
@@ -708,6 +746,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except OSError as e:
                 return self.send_json(500, {"error": str(e)})
             return self.send_json(200, {"ok": True})
+        if self.path == "/api/hello":
+            # Who else has the app open (PEERS). Same key as Listen: only phones that know OBS's password are
+            # listed, and only they see the list.
+            if not self.key_ok():
+                return
+            try:
+                form = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 2000)) or b"{}")
+                if not isinstance(form, dict):
+                    raise ValueError
+                others = peers_hello(form, tailscale=self.over_tailscale())
+            except ValueError:
+                return self.send_json(400, {"error": "Bad request"})
+            self.note_phone(name=str(form.get("name") or "")[:40] or None)
+            return self.send_json(200, {"others": others})
         if self.path == "/api/youtube/golive":
             # Fills in OBS's YouTube Broadcast Setup dialog on this PC (youtube.py). Same key as Start OBS.
             if not self.key_ok():

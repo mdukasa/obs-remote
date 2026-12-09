@@ -8,7 +8,7 @@ Which sources: NDI inputs that carry an obs-ptz camera, plus pictures chosen for
 When is it frozen: the picture was moving (live cameras always change a little) and then shows exactly the
 same frame for FROZEN_SECS. Something that never moves, like a slide or a switched-off camera, is left alone.
 Each fix is logged to autofix.log in the data folder (paths.py) and listed in the app's Settings; the list is reloaded from
-that file at startup. README.md (Auto-reconnect of frozen cameras) and docs/HOW-IT-WORKS.md explain it in full.
+that file at startup. README.md (Auto-reconnect of frozen cameras) and docs/FIELD-NOTES.md explain it in full.
 """
 import base64
 import collections

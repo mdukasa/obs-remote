@@ -29,7 +29,7 @@
       case "GetSceneTransitionList": return { transitions: [{ transitionName: "Cut", transitionKind: "cut_transition" }, { transitionName: "Fade", transitionKind: "fade_transition" }] };
       case "GetStreamStatus": return { outputActive: false, outputTimecode: "00:00:00.000" };
       case "GetRecordStatus": return { outputActive: false, outputPaused: false, outputTimecode: "00:00:00.000" };
-      case "GetStats": return { cpuUsage: 5, activeFps: 25, renderSkippedFrames: 0 };
+      case "GetStats": return Object.assign({ cpuUsage: 5, activeFps: 25, renderSkippedFrames: 0, renderTotalFrames: 0, outputSkippedFrames: 0, outputTotalFrames: 0, availableDiskSpace: 500000 }, window.__stats ? window.__stats() : {});
       case "GetInputList": return { inputs: [...audio.map(n => ({ inputName: n, inputKindCaps: 2, unversionedInputKind: "wasapi_input_capture" })),
         { inputName: "CAM 1", inputKindCaps: 1 }, { inputName: "CAM 2", inputKindCaps: 1 }] };
       case "GetSpecialInputs": return { desktop1: "Desktop Audio", mic1: "Mic/Aux" };

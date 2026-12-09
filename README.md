@@ -65,7 +65,7 @@ A dot on the ⋮ button means a new version is out. Open ⋮ → **Settings** an
 ## Frozen cameras fix themselves
 Some NDI cameras sometimes freeze: OBS keeps showing the last frame and nothing reports a problem. OBS Remote's server on the OBS PC watches your PTZ cameras' NDI pictures. If one shows exactly the same frame for 20 seconds after it was moving, it re-selects the camera in the NDI source, which brings it back.
 It never moves a camera or changes scenes, works with no phone open, and you can turn it off in Settings → *OBS*. Each fix is listed there and saved in `autofix.log` in `%LOCALAPPDATA%\OBS Remote`.
-Details: [how auto-reconnect works](docs/HOW-IT-WORKS.md#auto-reconnect-of-frozen-ndi-pictures-autofixpy).
+Details: [how auto-reconnect works](docs/FIELD-NOTES.md#auto-reconnect-of-frozen-ndi-pictures-autofixpy).
 
 ## Troubleshooting
 | Problem | Fix |
@@ -104,13 +104,11 @@ OBS Remote has no accounts, analytics or tracking, and sends nothing about you o
 - when you ask it to: **Update**, **Install obs-ptz** (from GitHub), **Set up Tailscale** (winget), and the Tailscale admin page it opens in your browser.
 Going live on YouTube goes through OBS's own YouTube connection. Tailscale, OBS, obs-ptz and YouTube have their own privacy policies.
 
-## Code signing policy
-The Windows installer (`OBS-Remote-Setup-*.exe`) is built from this repository by a [GitHub Action](.github/workflows/installer.yml) for each release.
-It is to be signed through SignPath Foundation's free code signing for open-source projects; until that's in place the installer is unsigned.
-- Committers and reviewers: [mdukasa](https://github.com/mdukasa). Changes from anyone else come as pull requests and are reviewed before they're merged.
-- Approvers: [mdukasa](https://github.com/mdukasa) approves each signing request.
+## The installer isn't signed
+The Windows installer (`OBS-Remote-Setup-*.exe`) is built from this repository by a [GitHub Action](.github/workflows/installer.yml) for each release, so what it installs is exactly what's in the release's source.
+It isn't code-signed: SignPath Foundation's free signing for open-source projects turned down OBS Remote's application (December 2026). So Windows may say *Windows protected your PC* when you run it: click **More info**, then **Run anyway**. Updates from inside the app work the same way, without that warning.
 
 ## License
 [MIT](LICENSE). Bundled: Python ([PSF License](https://docs.python.org/3/license.html)) in the installer.
 
-How it works inside: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md). Screenshots, full-size demo pictures and the tools that make them: [obs-remote-assets](https://github.com/mdukasa/obs-remote-assets).
+How it works inside: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) (the overview), and [docs/FIELD-NOTES.md](docs/FIELD-NOTES.md) (the details, and why it's done that way). Screenshots, full-size demo pictures and the tools that make them: [obs-remote-assets](https://github.com/mdukasa/obs-remote-assets).

@@ -42,6 +42,8 @@ const ICON={
   bolt:svgI('<path d="M13 2L4.5 13.5H12L11 22l8.5-11.5H12z"/>'),
   check:svgI('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   pause:svgI('<path d="M9 5v14M15 5v14"/>'),
+  people:svgI('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14a6.5 6.5 0 0 1 3.5 6"/>'),
+  alert:svgI('<path d="M12 3.5L22 20.5H2z"/><path d="M12 10v4.5M12 17.6v.1"/>'),
 };
 document.querySelectorAll("[data-i]").forEach(e=>{e.innerHTML=ICON[e.dataset.i]||""});
 const store={get(k,d){try{const v=localStorage.getItem("obsr."+k);return v===null?d:JSON.parse(v)}catch{return d}},

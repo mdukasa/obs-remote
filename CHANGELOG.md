@@ -10,6 +10,14 @@ release notes (the phone's Update prompt shows them), so write it for the people
 - On that address the app can keep the phone's screen on while it's open (Settings, This phone, **Keep the screen on**), and Chrome and Edge offer **Install app**.
 - The OBS PC now talks to OBS over a single connection instead of three or four.
 
+**Know when something's wrong**
+- A warning strip under the header when OBS drops or skips frames, the PC is overloaded or the recording disk is nearly full. Tap it for what to do. Nothing shows while all is well.
+- See who else has OBS Remote open: a people button next to ⋮ shows how many, and which tab each is on. Give this phone a name in Settings.
+
+**Smaller changes**
+- The phone's own bars now match the app's colour.
+- Going live shows a moving bar while OBS sets up the broadcast.
+
 ## 1.15.0 (2026-12-09)
 
 **Safer on the network**
