@@ -5,6 +5,8 @@ release notes (the phone's Update prompt shows them), so write it for the people
 
 ## Unreleased
 
+## 1.16.0 (2026-12-09)
+
 **Secure address over Tailscale**
 - The setup window can give the OBS PC an https address for phones with Tailscale (Tailscale card: **Turn on the secure address**). Its QR code is under the main one.
 - On that address the app can keep the phone's screen on while it's open (Settings, This phone, **Keep the screen on**), and Chrome and Edge offer **Install app**.
