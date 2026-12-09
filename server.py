@@ -98,7 +98,8 @@ def latest_release(fresh=False):
             setup = next((a for a in r.get("assets") or [] if SETUP_ASSET(a.get("name") or "")), None)
             _latest["release"] = {"tag": r["tag_name"], "version": r["tag_name"].lstrip("vV"),
                                   "notes": (r.get("body") or "").strip()[:2000], "url": r.get("html_url"),
-                                  "setup_url": setup and setup["browser_download_url"]}
+                                  "setup_url": setup and setup["browser_download_url"],
+                                  "setup_sha256": setup and setup_digest(setup)}
         except (OSError, ValueError, KeyError, TypeError):
             _latest["release"] = None
         _latest["at"] = time.time()
@@ -112,18 +113,44 @@ INSTALLED = os.path.exists(os.path.join(HERE, "runtime", "pythonw.exe")) and os.
 SETUP_ASSET = lambda name: name.startswith("OBS-Remote-Setup-") and name.endswith(".exe")
 
 
+def setup_digest(asset):
+    """The SHA-256 GitHub publishes for a release asset ("digest": "sha256:<hex>"), lower-case hex, or None."""
+    d = str(asset.get("digest") or "")
+    return d[7:].lower() if d.lower().startswith("sha256:") and re.fullmatch(r"[0-9a-fA-F]{64}", d[7:]) else None
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def update_with_installer(rel):
     """Download the release's Setup.exe and start it silently, outside this server: it stops this server, replaces
-    the files and starts the server again (installer/obs-remote.iss, [Run]). Returns the version it installs."""
+    the files and starts the server again (installer/obs-remote.iss, [Run]). Returns the version it installs.
+    The installer isn't code-signed (SignPath declined, 2026-12-09), so before running it the download must match
+    the SHA-256 GitHub publishes for the asset. That catches a cut-off or damaged download and anything changed
+    between GitHub and this PC; it can't catch a release that was itself replaced on GitHub. The check is made on
+    the file as saved, in a folder of its own, right before it starts, so nothing can swap it in between."""
     if not rel.get("setup_url"):
         raise RuntimeError("The installer for %s isn't on GitHub yet. Try again in a few minutes." % rel["tag"])
+    want = rel.get("setup_sha256")
+    if not want:
+        raise RuntimeError("GitHub didn't give a checksum for the %s installer, so it wasn't run. Download it from "
+                           "the release page instead." % rel["tag"])
     data = fetch(rel["setup_url"], 300, {"User-Agent": "obs-remote"})
     if data[:2] != b"MZ":
         raise RuntimeError("The download doesn't look like OBS Remote's installer.")
+    if hashlib.sha256(data).hexdigest() != want:
+        raise RuntimeError("The downloaded installer doesn't match GitHub's checksum, so it wasn't run. Try again.")
     import tempfile
-    exe = os.path.join(tempfile.gettempdir(), "OBS-Remote-Setup-%s.exe" % rel["version"])
+    exe = os.path.join(tempfile.mkdtemp(prefix="obs-remote-update-"), "OBS-Remote-Setup-%s.exe" % rel["version"])
     with open(exe, "wb") as f:
         f.write(data)
+    if sha256_file(exe) != want:
+        raise RuntimeError("The saved installer changed before it could start, so it wasn't run. Try again.")
     log = os.path.join(os.environ.get("LOCALAPPDATA") or HERE, "OBS Remote", "update.log")
     flags = 0x00000008 | 0x00000200 | 0x01000000  # DETACHED_PROCESS | NEW_PROCESS_GROUP | BREAKAWAY_FROM_JOB
     args = [exe, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=" + log]

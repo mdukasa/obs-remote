@@ -17,6 +17,7 @@ release notes (the phone's Update prompt shows them), so write it for the people
 **Smaller changes**
 - The phone's own bars now match the app's colour.
 - Going live shows a moving bar while OBS sets up the broadcast.
+- Updates now check the downloaded installer against the checksum GitHub publishes, and won't run it if it doesn't match.
 
 ## 1.15.0 (2026-12-09)
 
