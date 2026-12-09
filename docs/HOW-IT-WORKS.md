@@ -292,6 +292,11 @@ To test one on a single PC, run `py server.py update v1.3.0-beta1`.
 - The page checks `/api/version` when it loads, when Settings opens and every 6 hours. When the server reports an update, it shows a dot on ⋮ and on its Settings item.
 - Before 1.2.0, copies followed the `VERSION` file on `main` instead. A 1.1.x copy therefore moves to 1.2.0 when `main` says 1.2.0, and follows releases from then on.
 
+## Tests (`tests/`)
+`python -m unittest discover -s tests -v`, standard-library `unittest`; `.github/workflows/tests.yml` runs it on Windows with Python 3.8 and 3.12 on every push.
+- `test_auth`, `test_server`, `test_http` (the real server on a spare port), `test_release`, `test_repo` (`.ps1` files ASCII-only, `VERSION`, QR codes decoded back with OpenCV when it's installed).
+- `test_smoke`: the real page from the real server in Edge (or Chrome) through Playwright for Python (`pip install playwright`; it uses the installed browser, so no `playwright install`). `tests/smoke/fake_obs.js` replaces `WebSocket` before the page loads and answers like OBS for a made-up venue, recording every request in `window.__sent`. It checks the scene keys and tally, preview then TAKE, the Buttons tab running a macro, a PTZ move that stops when the finger lifts, the audio rows, and that Listen's one-time key passes `auth.check`. Any page error, unhandled rejection or CSP violation fails the test. Skipped without Playwright.
+
 ## README screenshots
 The pictures in the README are made, not photographed: a drawn venue and a pretend OBS, so no real venue or people appear.
 They, the full-size venue pictures and the tools that make them live in [mdukasa/obs-remote-assets](https://github.com/mdukasa/obs-remote-assets), which also explains how to re-make them after a UI change.

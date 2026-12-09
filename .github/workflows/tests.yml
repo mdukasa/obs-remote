@@ -22,8 +22,9 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: QR decoder for the QR test (the app itself needs nothing installed)
-        run: python -m pip install --quiet opencv-python-headless numpy
+      - name: Test-only packages (the app itself needs nothing installed)
+        # OpenCV decodes the QR codes; Playwright drives the runner's Edge for the browser smoke test.
+        run: python -m pip install --quiet opencv-python-headless numpy playwright
 
       - name: Run tests
         run: python -m unittest discover -s tests -v
