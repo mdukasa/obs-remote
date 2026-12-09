@@ -501,6 +501,11 @@ function sha256(msg){
   const out=new Uint8Array(32),ov=new DataView(out.buffer);H.forEach((v,i)=>ov.setInt32(i*4,v));return out}
 const b64=u8=>btoa(String.fromCharCode(...u8));
 const sha64=s=>b64(sha256(new TextEncoder().encode(s)));
+// Proof for the OBS PC's own actions (Listen, Start OBS, Go live, Update) that this phone knows OBS's websocket password,
+// without sending it: hash a one-time challenge from the server with it (auth.py). A copied header is useless once used.
+async function authKey(){
+  const r=await fetch("/api/challenge",{cache:"no-store"});if(!r.ok)throw new Error(`The OBS PC said ${r.status}`);
+  const {nonce}=await r.json();return nonce+"."+sha64(nonce+":"+sha64("obs-remote-listen:"+cfg.pw))}
 
 /* ---------- obs-websocket v5 client ---------- */
 class OBS{
@@ -680,7 +685,7 @@ $("btnStartObs").onclick=()=>{buzz();const force=!!$("btnStartObs").dataset.forc
   if(!force)return startObs(false);
   confirmSheet("Start OBS again?","The copy of OBS that's stuck closing will be ended first. Your scenes were saved when it began closing.","Start OBS",false,()=>startObs(true))};
 async function startObs(force){
-  try{const r=await fetch("/api/obs/start",{method:"POST",headers:{"X-OBS-Remote":"1","X-OBS-Remote-Key":sha64("obs-remote-listen:"+cfg.pw),"Content-Type":"application/json"},body:JSON.stringify({force})});
+  try{const r=await fetch("/api/obs/start",{method:"POST",headers:{"X-OBS-Remote":"1","X-OBS-Remote-Key":await authKey(),"Content-Type":"application/json"},body:JSON.stringify({force})});
     const j=await r.json().catch(()=>({}));if(!r.ok&&(force||r.status!==409))throw new Error(j.error||`The OBS PC said ${r.status}`);
     startingUntil=Date.now()+45000;showDown({starting:true});toast("Starting OBS…");
     clearTimeout(retryT);retry=0;retryT=setTimeout(connect,4000)}
@@ -932,7 +937,7 @@ async function ytGoLive(f){if(ytBusy)return;buzz();
   sheet(`<h3>Going live…</h3><p>Setting up the broadcast in OBS on the PC. This takes a few seconds.</p>`);lock(true);
   ytBusy=true;
   try{
-    const r=await fetch("/api/youtube/golive",{method:"POST",headers:{"X-OBS-Remote":"1","X-OBS-Remote-Key":sha64("obs-remote-listen:"+cfg.pw),"Content-Type":"application/json"},
+    const r=await fetch("/api/youtube/golive",{method:"POST",headers:{"X-OBS-Remote":"1","X-OBS-Remote-Key":await authKey(),"Content-Type":"application/json"},
       body:JSON.stringify({title:f.title,description:f.description,privacy:f.privacy[0],category:f.category[0],latency:f.latency[0],kids:f.kids,dvr:f.dvr,dryRun:!!f.dryRun})});
     const j=await r.json().catch(()=>({}));
     if(j.noAccount&&!f.dryRun){await obs.call("StartStream");lock(false);$("scrim").classList.remove("show");return toast("Stream starting")}
@@ -1550,7 +1555,7 @@ const player={ctx:null,ctrl:null,next:0,on:false,
     this.on=true;this.next=0;renderListen();
     const ctrl=this.ctrl=new AbortController();
     try{
-      const r=await fetch("/api/listen",{headers:{"X-OBS-Remote-Key":sha64("obs-remote-listen:"+cfg.pw)},signal:ctrl.signal,cache:"no-store"});
+      const r=await fetch("/api/listen",{headers:{"X-OBS-Remote-Key":await authKey()},signal:ctrl.signal,cache:"no-store"});
       if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||`The OBS PC said ${r.status}`);
       const rd=r.body.getReader();let rest=null;
       for(;;){const {value,done}=await rd.read();if(done)break;
@@ -1739,7 +1744,7 @@ function confirmUpdate(){const u=S.upd;if(!u)return;
     "Update",false,runUpdate)}
 async function runUpdate(){
   toast("Updating…");
-  let j={};try{const r=await fetch("/api/update",{method:"POST",headers:{"X-OBS-Remote":"1"}});j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Update failed")}
+  let j={};try{const r=await fetch("/api/update",{method:"POST",headers:{"X-OBS-Remote":"1","X-OBS-Remote-Key":await authKey()}});j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Update failed")}
   catch(e){toast(e.message||"Update failed",true);return}
   toast(`Updated to ${j.version}. Reloading…`);
   for(let i=0;i<90;i++){await sleep(1000); // wait for the restarted server, then load the new page

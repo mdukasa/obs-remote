@@ -1,0 +1,29 @@
+# Runs the test suite (tests/, standard-library unittest) on every push and pull request.
+# Windows, because the server's OBS process, tray and audio code use Windows APIs; 3.8 is the oldest Python
+# setup accepts, 3.12 the one the installer bundles.
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.8", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: QR decoder for the QR test (the app itself needs nothing installed)
+        run: python -m pip install --quiet opencv-python-headless numpy
+
+      - name: Run tests
+        run: python -m unittest discover -s tests -v

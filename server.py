@@ -9,13 +9,16 @@ on Listen, streams what OBS monitors (listen.py). Python standard library only.
     python server.py update     # install the latest GitHub release into this folder, then exit
     python server.py update v1.3.0-beta1   # install a specific release or tag (e.g. a pre-release to test)
 """
+import base64
 import functools
+import hashlib
 import http.server
 import io
 import ipaddress
 import json
 import os
 import queue
+import re
 import shutil
 import socket
 import struct
@@ -27,6 +30,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
+import auth
 import autofix
 import listen
 import tray
@@ -34,7 +38,7 @@ import youtube
 
 UPDATE_ONLY = len(sys.argv) > 1 and sys.argv[1].lower() == "update"
 UPDATE_TAG = sys.argv[2] if UPDATE_ONLY and len(sys.argv) > 2 else None
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 and not UPDATE_ONLY else int(os.environ.get("OBS_REMOTE_PORT", "8765"))
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else int(os.environ.get("OBS_REMOTE_PORT", "8765"))
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "www")
 
@@ -127,6 +131,23 @@ def update_with_installer(rel):
     except OSError:
         subprocess.Popen(args, creationflags=flags & ~0x01000000, close_fds=True)
     return rel["version"]
+
+
+def obs_live():
+    """Why an update must wait: OBS is streaming or recording (an installed copy's update stops this server, and
+    with it Listen and the camera watcher, for about 15 s). None when OBS is idle or can't be asked (closed)."""
+    try:
+        obs = youtube.connect()
+    except (OSError, ValueError):
+        return None
+    try:
+        out = [what for what, req in (("streaming", "GetStreamStatus"), ("recording", "GetRecordStatus"))
+               if obs.call(req).get("outputActive")]
+    except (OSError, RuntimeError, ValueError):
+        return None
+    finally:
+        obs.close()
+    return "OBS is %s. Update when it has stopped." % " and ".join(out) if out else None
 
 
 def update_blocker():
@@ -428,6 +449,30 @@ def relaunch():
 
 PHONES = {}  # ip -> {"seen": time, "tailscale": bool}: see Handler.note_phone
 
+_csp = {"mtime": None, "value": ""}
+
+
+def csp():
+    """Content-Security-Policy for the app. The page's one inline <script> is allowed by its SHA-256 (worked out
+    again whenever index.html changes), so a scene or source name that slipped past esc() still couldn't run code.
+    Styles stay inline-able (the page sets style="" in its markup); pictures come as data: URLs from OBS; the
+    websocket may go to whatever host and port the phone's Connection settings name."""
+    path = os.path.join(ROOT, "index.html")
+    try:
+        mtime = os.path.getmtime(path)
+        if mtime != _csp["mtime"]:
+            with open(path, "rb") as f:
+                html = f.read().replace(b"\r\n", b"\n").replace(b"\r", b"\n")  # as the browser's parser sees it
+            hashes = " ".join("'sha256-%s'" % base64.b64encode(hashlib.sha256(m).digest()).decode()
+                              for m in re.findall(rb"<script>(.*?)</script>", html, re.S))
+            _csp["value"] = ("default-src 'self'; script-src 'self' %s; style-src 'self' 'unsafe-inline'; "
+                             "img-src 'self' data: blob:; connect-src 'self' ws: wss:; media-src 'self' blob:; "
+                             "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" % hashes)
+            _csp["mtime"] = mtime
+    except OSError:
+        pass
+    return _csp["value"]
+
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
@@ -435,6 +480,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
+        # No other site may frame the app (a framed TAKE or Start OBS button could be clicked through a disguise).
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        if csp():
+            self.send_header("Content-Security-Policy", csp())
         super().end_headers()
 
     def send_json(self, code, obj):
@@ -444,6 +495,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def key_ok(self):
+        """Does the request prove the phone knows OBS's websocket password (auth.py)? If not, answers 403."""
+        why = auth.check(self.headers.get("X-OBS-Remote-Key"))
+        if why:
+            self.send_json(403, {"error": why})
+        return not why
 
     def note_phone(self, tailscale=None):
         """Remember which phones used the app lately, for the setup window's "phone connected" line."""
@@ -468,6 +526,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.send_json(200, {"phones": sorted(
                 ({"ip": ip, "ago": int(now - p["seen"]), "tailscale": p["tailscale"]}
                  for ip, p in list(PHONES.items()) if now - p["seen"] < 3600), key=lambda p: p["ago"])})
+        if self.path.split("?")[0] == "/api/challenge":
+            # One-time nonce for the X-OBS-Remote-Key of the next Listen / Start OBS / Go live / Update (auth.py).
+            return self.send_json(200, {"nonce": auth.challenge()})
         if self.path.split("?")[0] == "/api/version":
             # ?fresh=1 is the app's "Check for updates" button. GitHub allows 60 unauthenticated requests an
             # hour, so a fresh check still reuses an answer that is under 15 seconds old.
@@ -525,8 +586,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         """Stream what OBS monitors as raw 24 kHz mono s16le until the phone stops (see listen.py)."""
         if os.name != "nt":
             return self.send_json(501, {"error": "Listening needs Windows"})
-        if not listen.key_ok(self.headers.get("X-OBS-Remote-Key")):
-            return self.send_json(403, {"error": "Wrong OBS websocket password"})
+        if not self.key_ok():
+            return
         q = listen.subscribe()
         try:
             self.send_response(200)
@@ -554,8 +615,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.send_json(403, {"error": "Not allowed"})
         if self.path == "/api/obs/start":
             # Starting OBS needs the same key as Listen: proof the phone knows OBS's websocket password.
-            if not listen.key_ok(self.headers.get("X-OBS-Remote-Key")):
-                return self.send_json(403, {"error": "Wrong OBS websocket password"})
+            if not self.key_ok():
+                return
             try:
                 n = int(self.headers.get("Content-Length") or 0)
                 force = bool(json.loads(self.rfile.read(n) or b"{}").get("force")) if n else False
@@ -576,8 +637,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.send_json(200, {"ok": True})
         if self.path == "/api/youtube/golive":
             # Fills in OBS's YouTube Broadcast Setup dialog on this PC (youtube.py). Same key as Start OBS.
-            if not listen.key_ok(self.headers.get("X-OBS-Remote-Key")):
-                return self.send_json(403, {"error": "Wrong OBS websocket password"})
+            if not self.key_ok():
+                return
             try:
                 form = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 20000)) or b"{}")
             except ValueError:
@@ -593,7 +654,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if self.path != "/api/update":
             return self.send_json(403, {"error": "Not allowed"})
-        why = update_blocker()
+        # Same key as Start OBS: without it, anything on the network could restart the server mid-service.
+        if not self.key_ok():
+            return
+        why = update_blocker() or obs_live()
         if why:
             return self.send_json(409, {"error": why})
         try:

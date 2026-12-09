@@ -23,6 +23,14 @@ phone browser ──http :8765──▶ server.py (the page, plus a few /api/ ca
   iPhones add it as a full-screen app from plain http. Chrome and Edge only offer *Install app* on https or localhost; at `http://192.168…` they make a shortcut that opens in the browser.
   The icon PNGs are drawn from `icon.svg`; redraw them if it changes.
 
+## The PC's own actions (`auth.py`)
+Listen, Start OBS, Go live and Update act on the PC itself, outside obs-websocket, so the server checks that the phone knows OBS's websocket password.
+The page is plain `http://`, so the proof must be useless to anyone who sees it. Each action first asks `GET /api/challenge` for a one-time nonce (valid 60 s, used up by the first check, at most 256 outstanding), then sends
+`X-OBS-Remote-Key: <nonce>.<base64(SHA-256(nonce + ":" + base64(SHA-256("obs-remote-listen:" + password))))>`, compared in constant time. With OBS's authentication off, no key is needed.
+Up to 1.14 the key was the inner hash alone, the same every time: seen once on the network, it worked until the password changed. A page that old gets *OBS Remote was updated. Reload the page.*
+
+**Headers:** every response carries `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and a `Content-Security-Policy` (`server.csp()`). The page's one inline `<script>` is allowed by its SHA-256, worked out again whenever `index.html` changes (after turning CRLF into LF, as the browser's parser does), so a scene or source name that slipped past `esc()` couldn't run code. Inline styles stay allowed, pictures may be `data:` URLs, and the websocket may go to any host (`ws: wss:`), as the Connection settings allow. Inline `on…=` attributes and `javascript:` links won't run: set handlers from the script.
+
 ## Pictures
 Monitors call `GetSourceScreenshot` back to back, with one request in flight per monitor, so slow Wi-Fi lowers the frame rate instead of adding delay.
 In testing a frame cost OBS about 8 ms, and 25 fps caused no skipped render frames.
@@ -64,7 +72,7 @@ When the page can't connect to OBS, it asks `GET /api/obs` every 3 s (`{running,
 - *OBS is closing…*, then after 15 s *OBS is stuck closing* with **Start OBS**, when every `obs64.exe` is older than that, none has a visible window (`EnumWindows`) and nothing listens on OBS's WebSocket port (from obs-websocket's `config.json`). OBS 32.2.2 has been seen to sit like that for 4½ minutes after its window closed, waiting for WebSocket clients to finish closing. The port check keeps an OBS minimised to the tray (no window, still answering) from counting.
 - *OBS isn't answering*, when it runs with a window but its WebSocket server is off.
 
-**Start OBS** sends `POST /api/obs/start` with `X-OBS-Remote: 1` and the same `X-OBS-Remote-Key` as Listen, so only phones that know the OBS password can start it.
+**Start OBS** sends `POST /api/obs/start` with `X-OBS-Remote: 1` and the same `X-OBS-Remote-Key` as Listen, so only phones that know the OBS password can start it (see *The PC's own actions* below).
 For a stuck copy the phone asks first and sends `{"force": true}`. The server checks again that every OBS process is still stuck, for at least 15 s, ends them with `taskkill /F`, waits until they've gone, and then starts OBS as usual. A working OBS is never ended this way.
 The server finds `obs64.exe` from OBS's installer entry (`HKLM\SOFTWARE\OBS Studio`) or the usual folder. Before starting it, it deletes leftover `%APPDATA%\obs-studio\.sentinel\run_*` files. OBS 32 writes one per run and removes it on a clean exit; one left over makes the next start stop at *OBS Studio Crash Detected… Run in Safe Mode?* until someone clicks. (OBS 32 ignores the old `--disable-shutdown-check`, which is still passed for older versions.)
 It starts OBS from its own folder and refuses (409) if OBS is already running (and not stuck).
@@ -102,7 +110,7 @@ obs-websocket can't send sound, so the server on the OBS PC records it instead:
   Then it's mixed to mono and resampled to 24 kHz 16-bit: 48 KB/s per phone.
   It only runs while at least one phone listens. While nothing plays, loopback may deliver nothing, so the server sends silence to keep phones' timing steady.
 - **Stream:** `GET /api/listen` sends raw PCM over a plain HTTP response until the phone stops.
-  It needs the header `X-OBS-Remote-Key` = base64(SHA-256(`obs-remote-listen:` + OBS websocket password)), checked against OBS's own websocket config, so the password never crosses the network.
+  It needs the header `X-OBS-Remote-Key` (see *The PC's own actions*), checked against OBS's own websocket config, so the password never crosses the network.
   `GET /api/listen-state` reports the device name and the last error.
 - **Phone:** Web Audio (works on plain `http://`) schedules each 40 ms piece about 150 ms ahead and skips ahead if the delay grows past 600 ms.
   On iPhone, `navigator.audioSession.type = "playback"` lets it play with the silent switch on (iOS 17+).
@@ -271,7 +279,7 @@ To test one on a single PC, run `py server.py update v1.3.0-beta1`.
   `latest` and `notes` come from `api.github.com/repos/mdukasa/obs-remote/releases/latest`, cached for 10 minutes.
   That's at most 6 calls an hour, well under GitHub's limit of 60 an hour without an account.
   `blocked` is set when the folder is a git checkout, because those update with `git pull`.
-- `POST /api/update` (on a downloaded folder; an installed copy runs the installer, see *Installer*) needs the header `X-OBS-Remote: 1`. A cross-site page can't send it without a CORS preflight, which the server never allows.
+- `POST /api/update` (on a downloaded folder; an installed copy runs the installer, see *Installer*) needs the header `X-OBS-Remote: 1` and an `X-OBS-Remote-Key` (see *The PC's own actions*), and answers 409 while OBS is streaming or recording (`server.obs_live()`, asked over obs-websocket; an OBS that can't be asked counts as idle). A cross-site page can't send it without a CORS preflight, which the server never allows.
   It re-reads the latest release, downloads that tag's ZIP from codeload.github.com, checks that it is OBS Remote, and copies it over the folder, never outside it.
   It never touches `Phone address.txt`.
   Then it stops serving, and the main program starts a fresh `server.py`, which retries the port for up to 10 s.

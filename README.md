@@ -86,7 +86,7 @@ Details: [how auto-reconnect works](docs/HOW-IT-WORKS.md#auto-reconnect-of-froze
 Windows Settings → *Apps* → **OBS Remote** → Uninstall (or, in the setup window, *More* → **Uninstall**). Without the installer: double-click `Uninstall.bat`, then delete the folder. Logs are kept in `%LOCALAPPDATA%\OBS Remote`; delete that folder too if you don't need them.
 
 ## Security
-Anyone who can open the page **and** knows the OBS WebSocket password can control OBS, which is the same access the password already gives. Listen, **Start OBS** and going live on YouTube also need the password. The firewall only allows the local network, plus your tailnet if you chose Tailscale; don't forward these ports on your router.
+Anyone who can open the page **and** knows the OBS WebSocket password can control OBS, which is the same access the password already gives. Listen, **Start OBS**, going live on YouTube and **Update** also need the password; the phone proves it knows it by answering a one-time challenge, so the password never crosses the network and a copied request can't be replayed. Updates wait while OBS is streaming or recording. The firewall only allows the local network, plus your tailnet if you chose Tailscale; don't forward these ports on your router.
 
 ## What setup changes on the PC
 Each change is shown in the setup window, and the ones marked *asks first* happen only when you press its button. Uninstalling undoes them.

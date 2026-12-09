@@ -8,9 +8,7 @@ monitoring device instead, which the PC's mute silences. Either way the sound be
 for each phone that's listening. Capture runs only while at least one phone listens.
 """
 import array
-import base64
 import ctypes
-import hashlib
 import json
 import queue
 import struct
@@ -258,19 +256,6 @@ def obs_password():
     with open(autofix.WS_CONFIG, encoding="utf-8") as f:
         cfg = json.load(f)
     return cfg, (cfg.get("server_password", "") if cfg.get("auth_required", True) else None)
-
-
-def key_ok(key):
-    """The page sends base64(sha256("obs-remote-listen:" + OBS websocket password)), so only people who know
-    the password can listen, and the password itself never crosses the network."""
-    try:
-        _, pw = obs_password()
-    except OSError:
-        return False
-    if pw is None:
-        return True
-    want = base64.b64encode(hashlib.sha256(("obs-remote-listen:" + pw).encode()).digest()).decode()
-    return bool(key) and key == want
 
 
 def monitoring_device():
