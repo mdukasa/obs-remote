@@ -28,7 +28,7 @@ PY_SHA256 = "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3"  
 
 # Left out of the installed program: repo and build material, and the download-only scripts (an installed copy is
 # set up and removed through the Start menu and Windows' Apps list instead of Install.bat / Uninstall.bat).
-SKIP_TOP = {".git", ".github", "installer", "docs", "tests", "__pycache__", "Install.bat", "Uninstall.bat",
+SKIP_TOP = {".git", ".github", "installer", "docs", "tests", "__pycache__", "Install.bat", "Uninstall.bat", "release.py",
             ".gitattributes", ".gitignore"}
 
 

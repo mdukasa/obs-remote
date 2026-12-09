@@ -268,7 +268,9 @@ Notes:
 ## Updates (GitHub Releases)
 Installed copies follow the repo's **published releases**, like OBS does. Pushing to `main` ships nothing.
 
-**To release:** bump `VERSION` (e.g. `1.2.1`), commit and push, then publish a release whose tag matches, with notes:
+**To release:** write what changed under `## Unreleased` in `CHANGELOG.md` (for the people using the app: it becomes the release notes and the phone's Update prompt), merge to `main`, then run `python release.py patch` (or `minor`, `major`, `1.15.0`). It checks you're on an up-to-date, clean `main`, the tests pass and `gh` is signed in as the repository's owner, then bumps `VERSION`, dates the CHANGELOG section, commits `<version>: <title>`, pushes and creates the release. `--dry-run` shows it all first; `--prerelease` publishes one that installed copies ignore (try it with `py server.py update v1.15.0`), and `release.py --promote 1.15.0` later makes it the latest.
+
+By hand, that is: bump `VERSION` (e.g. `1.2.1`), commit and push, then publish a release whose tag matches, with notes:
 ```
 gh release create v1.2.1 --title "OBS Remote 1.2.1" --notes "What changed, in a line or two."
 ```
