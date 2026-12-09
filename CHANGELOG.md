@@ -5,6 +5,8 @@ release notes (the phone's Update prompt shows them), so write it for the people
 
 ## Unreleased
 
+## 1.15.0 (2026-12-09)
+
 **Safer on the network**
 - Listen, Start OBS, Go live and Update now prove the phone knows OBS's password with a one-time code, so a request someone sees on the Wi-Fi can't be used again. Phones that still show the old page are asked to reload once.
 - Update waits while OBS is streaming or recording.
