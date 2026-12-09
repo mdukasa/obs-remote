@@ -96,9 +96,13 @@ class SmokeTests(unittest.TestCase):
 
     def test_health_strip_warns_of_dropped_frames(self):
         self.assertTrue(self.page.locator("#health").is_hidden())
+        # a blip (5 frames skipped once, at 25 fps: a scene change, a camera reconnecting) is not enough
+        self.page.evaluate("() => { let n = 0; window.__stats = () => { n += 50; return { outputTotalFrames: n, outputSkippedFrames: n >= 150 ? 5 : 0 }; }; }")
+        self.page.wait_for_timeout(16000)
+        self.assertTrue(self.page.locator("#health").is_hidden())
         # the encoder starts skipping 10% of frames: the strip turns up, red, within a few polls
-        self.page.evaluate("""() => { let n = 0; window.__stats = () => { n += 50; return { outputTotalFrames: n, outputSkippedFrames: n / 10 }; }; }""")
-        self.page.wait_for_selector("#health.bad", timeout=10000)
+        self.page.evaluate("""() => { let n = 0; window.__stats = () => { n += 200; return { outputTotalFrames: n, outputSkippedFrames: n / 10 }; }; }""")
+        self.page.wait_for_selector("#health.bad", timeout=20000)  # a problem must last 3 polls (health.js HCFG)
         self.assertIn("Encoder overloaded", self.page.inner_text("#health"))
         self.page.click("#health")
         self.assertIn("hardware encoder", self.page.inner_text("#healthList"))

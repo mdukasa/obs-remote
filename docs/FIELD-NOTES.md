@@ -314,17 +314,18 @@ Plain `http://` pages can't keep the screen on (Screen Wake Lock), can't be inst
 - **Keep the screen on** (*Settings > This phone*, on by default): `navigator.wakeLock.request("screen")` while the page is on screen, asked for again on every `visibilitychange` (the browser lets go when it's hidden). Off plain http the switch is greyed out and says why.
 - Checked 2026-12-09 at MMIC: page, CSS and scripts load in Edge over https with no errors, service worker active, no installability errors except Playwright's own incognito profile (the LAN address adds `not-from-secure-origin`), Wake Lock granted, OBS's Hello over `wss://.../ws`, Listen streams through serve, `/api/phones` answers 403.
 
-## Health strip (`www/js/health.js`)
-A warning under the header before a problem spoils the service; nothing shows while all is well. Every 2 s while connected and on screen the page asks OBS for `GetStats`; `S.stream` and `S.rec` come from `loadOutputs`, which polls every second while either output runs. It keeps the last ~12 s of samples.
-- **Judged over the window, not since OBS started.** OBS's counters are totals since it started (the ⋮ menu's *Dropped* shows those). A hiccup an hour ago would keep a warning up forever, and a new problem would hardly move a big total. So each rule compares the newest sample with the oldest in the window, and needs at least 20 frames in it.
-- **Rules** (amber at the first level, red at the second):
-  - *Stream dropping frames* (network): `GetStreamStatus` `outputSkippedFrames / outputTotalFrames` while streaming, over 0.5% / 5%.
-  - *Encoder overloaded*: `GetStats` `outputSkippedFrames / outputTotalFrames` (frames the encoder couldn't take in time), over 0.5% / 5%.
-  - *OBS missing frames* (graphics card): `renderSkippedFrames / renderTotalFrames`, over 0.5% / 5%.
-  - *OBS PC busy*: OBS's own `cpuUsage` averaged over at least 4 samples, over 85% / 95%.
-  - *Disk nearly full*: `availableDiskSpace` (MB, the recording folder's drive) under 10 GB / 3 GB. While recording it adds the minutes left at the rate `outputBytes` has been growing.
-- A warning stays 10 s after its cause clears, so it doesn't flicker. Tapping the strip lists every current warning with what to do. *Hide for now* hides those until one gets worse (amber to red) or a new one starts; a warning that clears forgets it was hidden.
-- Thresholds are first guesses (2026-12-09), not measured at a venue yet. OBS's own *Stats* dock uses the same counters.
+## Health strip (`www/js/health.js`)
+A warning under the header before a problem spoils the service; nothing shows while all is well. Every 2 s while connected and on screen the page asks OBS for `GetStats`; `S.stream` and `S.rec` come from `loadOutputs`, which polls every second while either output runs. It keeps the last 30 s of samples. All the numbers are in `HCFG` at the top of the file.
+- **Judged over the window, not since OBS started.** OBS's counters are totals since it started (the ⋮ menu's *Dropped* shows those). A hiccup an hour ago would keep a warning up forever, and a new problem would hardly move a big total. So each rule compares the newest sample with the oldest in the window, and needs at least 250 frames in it (10 s at 25 fps).
+- **Lasting problems only.** Frames must have been lost in at least 3 separate 2 s polls of the window, so one burst (a scene change, a camera reconnecting) isn't enough however big it is; and a problem must show in 3 polls in a row (6 s) before the strip comes up.
+- **Rules** (amber at the first level, red at the second):
+  - *Stream dropping frames* (network): `GetStreamStatus` `outputSkippedFrames / outputTotalFrames` while streaming, over 1% / 5%.
+  - *Encoder overloaded*: `GetStats` `outputSkippedFrames / outputTotalFrames` (frames the encoder couldn't take in time), over 1% / 5%.
+  - *OBS missing frames* (graphics card): `renderSkippedFrames / renderTotalFrames`, over 3% / 10%. Higher than the others: OBS skips a few rendering frames now and then anyway.
+  - *OBS PC busy*: OBS's own `cpuUsage` averaged over at least 10 samples (20 s), over 90% / 97%.
+  - *Disk nearly full*: `availableDiskSpace` (MB, the recording folder's drive) under 10 GB / 3 GB, shown at once (it doesn't flicker). While recording it adds the minutes left at the rate `outputBytes` has been growing.
+- A warning stays 15 s after its cause clears, so it doesn't flicker. Tapping the strip lists every current warning with what to do. *Hide for now* hides those until one gets worse (amber to red) or a new one starts; a warning that clears forgets it was hidden.
+- **Why these numbers (2026-12-09):** the first version (12 s window, 0.5%, shown at once) came up too often at MMIC. Measured there with OBS idle: 8 rendering frames skipped in 90 s (0.4%) in small bursts, reaching 2.3% of a 12 s window, and 9 of 39 windows over 0.5%. With the rules above, a 3-minute run of the real page against that OBS never showed the strip (see the commit). OBS's own *Stats* dock uses the same counters.
 - `GetStats` costs OBS almost nothing; one every 2 s per phone is far below what the picture previews already ask.
 
 ## Who else is connected (`www/js/peers.js`, `server.py` PEERS)
