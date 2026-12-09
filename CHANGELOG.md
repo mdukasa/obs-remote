@@ -19,6 +19,11 @@ release notes (the phone's Update prompt shows them), so write it for the people
 - Going live shows a moving bar while OBS sets up the broadcast.
 - Updates now check the downloaded installer against the checksum GitHub publishes, and won't run it if it doesn't match.
 
+**Also in this update** (from 1.15.0, a test release)
+- Listen, Start OBS, Go live and Update now prove the phone knows OBS's password with a one-time code, so a request someone sees on the Wi-Fi can't be used again. Phones that still show the old page are asked to reload once.
+- Update waits while OBS is streaming or recording.
+- The app page tells browsers not to run anything but its own code, and not to show it inside another site.
+
 ## 1.15.0 (2026-12-09)
 
 **Safer on the network**
