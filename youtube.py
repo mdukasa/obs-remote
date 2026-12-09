@@ -20,7 +20,7 @@ import subprocess
 import threading
 import time
 
-import autofix  # its minimal obs-websocket client
+import obsconn
 import paths
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -51,10 +51,8 @@ def log(line):
 
 
 def connect():
-    with open(autofix.WS_CONFIG, encoding="utf-8") as f:
-        cfg = json.load(f)
-    pw = cfg.get("server_password", "") if cfg.get("auth_required", True) else ""
-    return autofix.OBS("127.0.0.1", int(cfg.get("server_port", 4455)), pw, timeout=10)
+    """The server's one OBS connection (obsconn.py); it connects on first use."""
+    return obsconn.OBS
 
 
 def obs_pid():
@@ -85,7 +83,6 @@ def _save(pid, used):
 
 def _watch():
     while True:
-        obs = None
         try:
             obs, pid = connect(), obs_pid()
             try:
@@ -107,9 +104,6 @@ def _watch():
                 time.sleep(3)
         except Exception:  # OBS closed or restarting: start again once it's back
             WATCH.update(id=None, at=0.0)
-        finally:
-            if obs:
-                obs.close()
         time.sleep(5)
 
 
@@ -173,8 +167,6 @@ def go_live(form):
                     obs.call("SetProfileParameter", {"parameterCategory": "YouTube", "parameterName": n, "parameterValue": v})
             except Exception as e:
                 restored = f"  (couldn't restore OBS's saved YouTube details: {e}; they were {json.dumps(saved, ensure_ascii=False)})"
-        if obs:
-            obs.close()
         _lock.release()
     log(("dry run " if form.get("dryRun") else "") + json.dumps({**want, "result": res}, ensure_ascii=False) + restored
         + (("\n    " + err.replace("\n", "\n    ")) if err else ""))

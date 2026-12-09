@@ -6,7 +6,6 @@ Needs Playwright for Python (pip install playwright); it drives the Edge or Chro
     python -m unittest tests.test_smoke -v       (from the repository folder)
 """
 import functools
-import json
 import os
 import threading
 import unittest
@@ -77,7 +76,7 @@ class SmokeTests(unittest.TestCase):
         self.page.wait_for_selector("#scenes .key")
 
     def tearDown(self):
-        errors = self.page.evaluate("window.__errors") + [c for c in self.console if "ServiceWorker" not in c]
+        errors = self.page.evaluate("window.__errors") + [c for c in self.console if "ServiceWorker" not in c and "fetching the script" not in c]  # sw.js registration
         self.ctx.close()
         self.assertEqual(errors, [], "the page reported errors")
 

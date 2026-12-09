@@ -71,8 +71,12 @@ const S={scenes:[],program:"",preview:"",studio:false,stream:{},rec:{},stats:nul
   // Speed = share of each camera's max speed in its obs-ptz filter. 100% moves exactly like obs-ptz's own dock
   // (which asks for full speed and lets obs-ptz cap it at the max). New key: the old one defaulted to 50%.
   speed:store.get("speed2",1),collection:"",fav:new Set(),sthumbs:{},
-  face:store.get("face","move"),ctrl:store.get("ctrl","buttons"),quality:store.get("quality","balanced"),tab:"tabLive"};
+  face:store.get("face","move"),ctrl:store.get("ctrl","buttons"),awake:store.get("awake",true),quality:store.get("quality","balanced"),tab:"tabLive"};
 const cfg={host:store.get("host",location.hostname||"localhost"),port:store.get("port",4455),pw:store.get("pw","")};
+// Opened at the PC's https address (tailscale serve, set up in the setup window): the page may only open wss://
+// websockets to an address with a certificate, so it reaches OBS through the app's server at /ws, and the PC
+// address and port fields don't apply.
+const SECURE=location.protocol==="https:";
 // Sign-in link: the installer's QR code opens http://PC:8765/#pw=...(&port=...). The #fragment never reaches the
 // server. Save it like a typed-in login, then take it out of the address bar (and the home-screen icon's address).
 (()=>{const h=new URLSearchParams(location.hash.slice(1));if(!h.has("pw")&&!h.has("port"))return;

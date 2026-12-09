@@ -41,6 +41,8 @@ Tip: give the OBS PC a **fixed IP address** in your router, so the phone's link 
 
 **Away from the venue's Wi-Fi?** The setup window can set up [Tailscale](https://tailscale.com/) (free; it installs it if needed). Then the same QR code and home-screen icon also work from anywhere, on phones with the Tailscale app signed in to the same account: set everyone up locally, and add Tailscale to a phone whenever it's needed. Setup opens Tailscale's admin page once so you can approve this PC's address (*Machine settings* → *Edit route settings* → tick it → *Save*) and turn off key expiry (*Machine settings* → *Disable key expiry*, or the PC drops off Tailscale after about 6 months); the window ticks both off by itself as soon as you do. Give the PC a fixed IP address in your router. **Stop using Tailscale** undoes it.
 
+**Secure address (optional):** with Tailscale, the setup window can also give the PC an `https://<pc>.<tailnet>.ts.net/` address (**Turn on the secure address**; your tailnet needs *HTTPS Certificates* turned on in Tailscale's DNS settings, and the window links there). Phones with Tailscale that use its code can **keep the screen on** while the app is open, and Chrome and Edge offer **Install app**. It has its own QR code (under the main one) and its own saved login on each phone.
+
 ## Updating
 A dot on the ⋮ button means a new version is out. Open ⋮ → **Settings** and tap **Update**, or **Check now** under *About*. OBS keeps running and phones reload by themselves. An installed copy updates by running the new installer quietly, so Windows' Apps list shows the new version too.
 
@@ -93,7 +95,7 @@ Each change is shown in the setup window, and the ones marked *asks first* happe
 - **OBS:** turns on OBS's WebSocket server, keeping its port and password, or making a password if there is none (*asks first*; OBS closes and opens again). Can install or update the [obs-ptz](https://github.com/glikely/obs-ptz) plugin (*asks first*).
 - **Windows Firewall:** two inbound rules named *OBS Remote - …* for the app's port (8765) and OBS's WebSocket port (4455), open only to the local network, plus your tailnet if you chose Tailscale (*asks first*; Windows asks for permission).
 - **Startup and Start menu:** an *OBS Remote* shortcut in each, so the app's small web server starts when you sign in.
-- **Tailscale** (only if you set it up): installs Tailscale if needed, and shares this PC's own LAN address (a single address, nothing else on the network) with your tailnet.
+- **Tailscale** (only if you set it up): installs Tailscale if needed, and shares this PC's own LAN address (a single address, nothing else on the network) with your tailnet. The secure address, if you turn it on, is a `tailscale serve` setting on this PC that only your tailnet can reach.
 - **Files:** the program in `%LOCALAPPDATA%\Programs\OBS Remote` (or the folder you extracted), logs and settings in `%LOCALAPPDATA%\OBS Remote`.
 
 ## Privacy

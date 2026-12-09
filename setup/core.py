@@ -408,6 +408,51 @@ def ts_status():
     return st
 
 
+# ---- the secure (https) address: tailscale serve -------------------------------------------------------------
+# https://<pc>.<tailnet>.ts.net/ with a real certificate, so phones get what plain http:// can't give: Keep the
+# screen on, Install app. Tailscale terminates https and forwards to the server's own tailnet listener on
+# 127.0.0.1 (server.py TAILNET_PORT), which is why it needs no firewall rule. The tailnet must have HTTPS
+# certificates turned on (admin console > DNS); Tailscale then lists the name in status's CertDomains.
+
+def tailnet_port(port):
+    """server.py's TAILNET_PORT for this page port."""
+    return port + 10000 if port + 10000 < 65536 else port - 10000
+
+
+def https_status(port, ts=None):
+    """{"available": certificates on, "domain", "url", "on": serve forwards :443 to this server,
+    "other": something else already uses :443 at "/"}"""
+    st = {"available": False, "domain": None, "url": None, "on": False, "other": None}
+    s = ts_json("status", "--json") if ts is None else ts
+    if not s or s.get("BackendState") != "Running":
+        return st
+    domains = s.get("CertDomains") or []
+    if not domains:
+        return st
+    st.update(available=True, domain=domains[0], url="https://%s/" % domains[0])
+    handlers = (((ts_json("serve", "status", "--json") or {}).get("Web") or {}).get("%s:443" % domains[0]) or {}).get("Handlers") or {}
+    proxy = (handlers.get("/") or {}).get("Proxy") or ""
+    st["on"] = proxy.rstrip("/") == "http://127.0.0.1:%d" % tailnet_port(port)
+    if handlers and not st["on"]:
+        st["other"] = proxy or "another setting"
+    return st
+
+
+def set_https(on, port):
+    """Turn the secure address on or off. Returns None, or why it failed."""
+    if not os.path.exists(TS_CLI):
+        return "Tailscale isn't installed."
+    args = ["serve", "--bg", "--https=443", "http://127.0.0.1:%d" % tailnet_port(port)] if on else ["serve", "--https=443", "off"]
+    try:
+        r = subprocess.run([TS_CLI] + args, capture_output=True, timeout=60, creationflags=NO_WINDOW)
+    except (OSError, subprocess.SubprocessError) as e:
+        return str(e)
+    if r.returncode:
+        out = (r.stderr or r.stdout).decode("utf-8", "replace").strip()
+        return out.splitlines()[-1] if out else "tailscale serve failed (%d)" % r.returncode
+    return None
+
+
 def install_tailscale(quiet=False):
     """winget install Tailscale, then open it so the person can sign in. False if it isn't there afterwards.
     quiet: no console window or progress (the setup window)."""
@@ -709,15 +754,16 @@ def page_url(host, port):
     return "http://%s:%d/" % (host, port)
 
 
-def sign_in_url(host, port, ws):
-    """The page address plus the OBS login in the #fragment, which browsers never send to the server. The page
-    saves it and removes it from the address bar. Re-run setup after changing OBS's password."""
+def sign_in_url(host, port, ws, url=None):
+    """The page address (or url) plus the OBS login in the #fragment, which browsers never send to the server. The
+    page saves it and removes it from the address bar. Re-run setup after changing OBS's password. The https address
+    reaches OBS through the server (/ws), so it needs no OBS port."""
     login = []
     if ws["password"]:
         login.append("pw=" + urllib.parse.quote(ws["password"], safe=""))
-    if ws["port"] != 4455:
+    if ws["port"] != 4455 and not url:
         login.append("port=%d" % ws["port"])
-    return page_url(host, port) + ("#" + "&".join(login) if login else "")
+    return (url or page_url(host, port)) + ("#" + "&".join(login) if login else "")
 
 
 def remove_phone_pages():
@@ -730,13 +776,18 @@ def remove_phone_pages():
             pass
 
 
-def phone_codes(lan, ts_ip, port, ws):
-    """[{label, url, qr, folded}]: a code per LAN address, plus the PC's own Tailscale address, folded away:
-    Tailscale doesn't pass routes on when a PC is shared into another tailnet, so phones there need it."""
+def phone_codes(lan, ts_ip, port, ws, https=None):
+    """[{label, url, qr, folded}]: a code per LAN address; then, folded away, the secure https address when it's on,
+    and the PC's own Tailscale address (Tailscale doesn't pass routes on when a PC is shared into another tailnet, so
+    phones there need it)."""
     out = [{"label": "On this network (%s)" % a["alias"], "url": page_url(a["ip"], port),
             "qr": sign_in_url(a["ip"], port, ws), "folded": False} for a in lan]
+    if https:
+        out.append({"label": "Secure address for phones with Tailscale (keeps the screen on, installs as an app)",
+                    "url": https, "qr": sign_in_url(None, port, ws, url=https), "folded": True})
     if ts_ip:
-        out.append({"label": "Over Tailscale", "url": page_url(ts_ip, port), "qr": sign_in_url(ts_ip, port, ws), "folded": True})
+        out.append({"label": "Code for phones in another tailnet (this PC's Tailscale address)", "url": page_url(ts_ip, port),
+                    "qr": sign_in_url(ts_ip, port, ws), "folded": True})
     return out
 
 
@@ -823,6 +874,9 @@ def uninstall(say=print, closing=True):
             say("Couldn't remove the Tailscale route %s. Run Uninstall.bat as the user signed in to Tailscale." % route)
         else:
             say("Couldn't read Tailscale's settings; the route %s may still be shared." % route)
+    if os.path.exists(TS_CLI) and https_status(saved_port())["on"]:  # only if it points at this server
+        why = set_https(False, saved_port())
+        say("Turned off the secure address." if not why else "Couldn't turn off the secure address: %s" % why)
     rules = firewall_rules()
     if any(rules.values()):
         try:

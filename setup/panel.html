@@ -240,7 +240,8 @@ function renderJob(j) {
 // ---- the cards -------------------------------------------------------------------------------------------------
 // Each action's icon, so the same action looks the same wherever it appears.
 const ACT_ICON = {ws_on: "power", firewall: "shieldCheck", server: "play", ptz: "download", ts_install: "download",
-                  ts_open: "external", ts_admin: "external", ts_on: "globe", ts_off: "x", uninstall: "trash"};
+                  ts_open: "external", ts_admin: "external", ts_on: "globe", ts_off: "x", uninstall: "trash",
+                  https_on: "shieldCheck", https_off: "x", ts_dns: "external"};
 const btn = (name, label, cls = "", confirmText = "", icon = ACT_ICON[name]) =>
   `<button class="${cls}" data-act="${name}" data-confirm="${esc(confirmText)}">${ICON[icon] || ""}${esc(label)}</button>`;
 // Each card's icon
@@ -307,7 +308,7 @@ function cards() {
   else if (!ts.ip) out.ts = card("ts", "warn", "Away from this Wi-Fi (Tailscale)", "Tailscale is installed but not signed in on this PC.",
       {tag: "optional", actions: btn("ts_open", "Open Tailscale to sign in", "primary")});
   else if (!ts.chosen) out.ts = card("ts", "info", "Away from this Wi-Fi (Tailscale)", `Tailscale is on (${esc(ts.ip)}), but phones don't use it yet.`,
-      {tag: "optional", actions: btn("ts_on", "Let phones connect over Tailscale"), hints: []});
+      {tag: "optional", sub: httpsLine(ts), actions: btn("ts_on", "Let phones connect over Tailscale") + httpsBtn(ts), hints: []});
   else {
     const routeLine = ts.dup ? subline("warn", `'${esc(ts.dup)}' already shares ${esc(ts.want)}: give this PC a different fixed IP in your router.`, "link")
       : ts.stale ? subline("warn", `This PC's address changed to ${esc((ts.want || "").replace("/32", ""))}: update the route.`, "link")
@@ -317,12 +318,29 @@ function cards() {
       : subline("warn", `Key expiry on: this PC drops off Tailscale on ${esc(ts.expires)}.`, "key");
     const allOk = !ts.dup && !ts.stale && ts.route_ok && ts.key_off;
     out.ts = card("ts", allOk ? "ok" : "warn", "Away from this Wi-Fi (Tailscale)", `Phones on your tailnet can connect (${esc(ts.ip)}).`,
-      {tag: "optional", sub: routeLine + keyLine,
+      {tag: "optional", sub: routeLine + keyLine + httpsLine(ts),
        actions: (ts.stale ? btn("ts_on", "Update the route", "primary", "", "refresh") : "")
               + (!ts.dup && !ts.stale && (!ts.route_ok || !ts.key_off) ? btn("ts_admin", "Open Tailscale's admin page", "primary") : "")
+              + httpsBtn(ts)
               + btn("ts_off", "Stop using Tailscale", "", "Phones away from this network will no longer connect.")});
   }
   return out;
+}
+
+// The secure (https) address, from tailscale serve: Keep the screen on and Install app need https.
+function httpsLine(ts) {
+  const h = ts.https || {};
+  if (h.on) return subline("ok", `Secure address on: ${esc(h.url)} (screen stays on, installs as an app).`, "shieldCheck");
+  if (h.other) return subline("warn", `Tailscale here already serves something else at ${esc(h.url)}.`, "shieldCheck");
+  if (h.available) return subline("info", `Secure address available: ${esc(h.url)}. With it, phones can keep the screen on and install the app.`, "shieldCheck");
+  return subline("info", "For a secure address (keeps phones' screens on), turn on HTTPS certificates in Tailscale's DNS settings.", "shieldCheck");
+}
+function httpsBtn(ts) {
+  const h = ts.https || {};
+  if (h.on) return btn("https_off", "Turn off the secure address", "", "Phones using the secure code will need the normal code again.");
+  if (h.other) return "";
+  if (h.available) return btn("https_on", "Turn on the secure address");
+  return btn("ts_dns", "Open Tailscale's DNS settings");
 }
 
 function phonesCard(ready) {
@@ -344,7 +362,7 @@ function phonesCard(ready) {
       ${S.lan[0] && S.lan[0].dhcp ? `<div class="muted small" style="margin-top:6px">Tip: give this PC a fixed IP address (${esc(S.lan[0].ip)}) in your router${S.lan[0].gateway ? ` (<a href="http://${esc(S.lan[0].gateway)}/" target="_blank" rel="noopener">${esc(S.lan[0].gateway)}</a>)` : ""}, so the code never changes. It's often called a DHCP reservation.</div>` : ""}
       ${seenBlock}
     </div></div>
-    ${more.map(c => `<details><summary>${ic("chevron")}${c.folded ? "Code for phones in another tailnet (this PC's Tailscale address)" : esc(c.label)}: ${esc(c.url)}</summary><div class="qr">${c.svg}</div></details>`).join("")}
+    ${more.map(c => `<details><summary>${ic("chevron")}${esc(c.label)}: ${esc(c.url)}</summary><div class="qr">${c.svg}</div></details>`).join("")}
   </div>`;
 }
 

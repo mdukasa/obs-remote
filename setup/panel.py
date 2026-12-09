@@ -75,7 +75,7 @@ def phones(port):
 def status():
     port = core.saved_port()
     ws = core.ws_status()
-    g = core.gather(ts=core.ts_status,
+    g = core.gather(ts=core.ts_status, https=lambda: core.https_status(port),
                     rules=lambda: cached("rules", core.firewall_rules, 120),
                     lan=lambda: cached("lan", core.lan_addresses, 60),
                     ptz=lambda: cached("ptz", core.ptz_status, 300),
@@ -95,7 +95,8 @@ def status():
         # Straight to this PC's 100.x address, a phone comes from its own Tailscale address, so it has a name.
         # Through the LAN-address route, Tailscale hands it over from this PC's address, so it hasn't.
         p["name"] = next((q["name"] for q in ts["peers"] if p["ip"] in q["ips"]), None)
-    codes = core.phone_codes(lan, ts["ip"] if chosen else None, port, ws)
+    https = g["https"]
+    codes = core.phone_codes(lan, ts["ip"] if chosen else None, port, ws, https["url"] if https["on"] else None)
     for c in codes:
         c["svg"] = qr.svg(c.pop("qr"), scale=7, logo=True)  # the app icon in the middle
     with _lock:
@@ -109,7 +110,7 @@ def status():
                "chosen": chosen, "route": route or None, "want": want,
                "route_ok": bool(route) and route in ts["routes"],
                "stale": chosen and bool(want) and route != want and not dup, "dup": dup if chosen else None,
-               "key_off": not ts["key_expiry"], "expires": core.expiry_text(ts["key_expiry"])},
+               "key_off": not ts["key_expiry"], "expires": core.expiry_text(ts["key_expiry"]), "https": https},
         "firewall": {"ok": core.firewall_ok(rules, port, ws["port"], chosen), "exists": any(rules.values())},
         "server": {"answering": page_ok, "error": page_err, "startup": os.path.exists(core.startup_shortcut()),
                    "startmenu": os.path.exists(core.start_menu_shortcut())},
@@ -252,6 +253,30 @@ def act_ts_use(on):
     return "Phones with Tailscale can use the same code from anywhere."
 
 
+def act_https(on):
+    port = core.saved_port()
+    st = core.https_status(port)
+    if on and not st["available"]:
+        raise Failed("Turn on HTTPS certificates for your tailnet first: Tailscale's admin page > DNS > HTTPS Certificates > Enable.")
+    if on and st["other"]:
+        raise Failed("Tailscale on this PC already serves something else at %s (%s). Turn that off first "
+                     "(tailscale serve --https=443 off), or keep using the normal address." % (st["url"], st["other"]))
+    say("Setting up %s (the first time can take a minute while Tailscale gets the certificate)..." % st["url"] if on
+        else "Turning off the secure address...")
+    why = core.set_https(on, port)
+    if why:
+        raise Failed("Tailscale didn't accept it: %s. Open this window as the Windows user who signed in to Tailscale." % why)
+    if not on:
+        return "The secure address is off. Phones keep using the normal codes."
+    return ("Phones with Tailscale can now use %s: scan its code below (under the main code). It keeps the screen on and "
+            "can be installed as an app. It has its own login on the phone, so scan it once." % st["url"])
+
+
+def act_ts_dns():
+    os.startfile("https://login.tailscale.com/admin/dns")
+    return "On Tailscale's DNS page (sign in if asked), under HTTPS Certificates click Enable. Then come back here."
+
+
 def act_firewall():
     port, ws = core.saved_port(), core.ws_status()
     say("Windows will ask for permission: click Yes.")
@@ -298,6 +323,9 @@ ACTIONS = {
     "ts_admin": ("Opening Tailscale's admin page", act_ts_admin),
     "ts_on": ("Setting up Tailscale", lambda: act_ts_use(True)),
     "ts_off": ("Turning off Tailscale", lambda: act_ts_use(False)),
+    "https_on": ("Turning on the secure address", lambda: act_https(True)),
+    "https_off": ("Turning off the secure address", lambda: act_https(False)),
+    "ts_dns": ("Opening Tailscale's DNS page", act_ts_dns),
     "firewall": ("Opening the firewall to phones", act_firewall),
     "server": ("Starting OBS Remote", act_server),
     "uninstall": ("Uninstalling OBS Remote", act_uninstall),

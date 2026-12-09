@@ -55,11 +55,12 @@ function openSettings(){
   page("pg1","settings","Settings",`
     ${upd?`<div class="updc"><div><b>Version ${esc(u.latest)} is ready</b><span>You have ${esc(u.version)}. OBS keeps running while it updates.</span></div><button id="sUpdate">Update</button></div>`:""}
     <div class="sl">${ICON.wifi}Connection</div>
-    <div class="list"><button class="row nav" id="sConn"><span class="cdot${obs.ready?"":" off"}"></span><span class="grow">${obs.ready?`Connected to ${esc(cfg.host)}`:S.conn==="wait"?"Connecting…":"Not connected"}<small>${obs.ready?esc(S.collection||"OBS")+" · "+viaText():"Tap to check the PC's address and password"}</small></span></button></div>
+    <div class="list"><button class="row nav" id="sConn"><span class="cdot${obs.ready?"":" off"}"></span><span class="grow">${obs.ready?`Connected to ${esc(SECURE?location.hostname.split(".")[0]:cfg.host)}`:S.conn==="wait"?"Connecting…":"Not connected"}<small>${obs.ready?esc(S.collection||"OBS")+" · "+viaText():"Tap to check the PC's address and password"}</small></span></button></div>
     <div class="sl">${ICON.phone}This phone</div>
     <div class="list">
       <div class="rowx"><b>Picture</b>${segH("quality",[["smooth","Smooth"],["balanced","Balanced"],["saver","Data saver"]])}</div>
       <div class="rowx"><b>Camera controls</b>${segH("ctrl",[["buttons","Buttons"],["joystick","Joystick"]])}</div>
+      <label class="row"><span class="grow">Keep the screen on<small>${canWake()?"While OBS Remote is open on screen":"Needs the PC's secure (https) address: see Tailscale in OBS Remote's window on the PC"}</small></span><input type="checkbox" class="sw" id="sAwake"${S.awake&&canWake()?" checked":""}${canWake()?"":" disabled"}></label>
     </div>
     <div class="foot" id="qNote">${QNOTE[S.quality]||""}</div>
     ${obs.ready?`<div class="sl">${ICON.monitor}OBS <span class="who">Changes it for every phone</span></div>
@@ -75,6 +76,7 @@ function openSettings(){
       ${u&&!upd?`<button class="row" id="sCheck"><span class="grow">${u.update&&u.blocked?esc(u.latest)+" is available<small>"+esc(u.blocked)+"</small>":u.latest?"Up to date":"Couldn't check for updates<small>Is the OBS PC online?</small>"}</span><span class="v">Check now</span></button>`:""}
     </div>`,{bind:el=>{
     $("sConn").onclick=()=>openConnection(false);
+    $("sAwake").onchange=e=>{buzz();S.awake=e.target.checked;store.set("awake",S.awake);keepAwake()};
     el.querySelectorAll(".seg").forEach(g=>g.addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(!b)return;buzz();
       g.querySelectorAll("button").forEach(x=>x.classList.toggle("sel",x===b));const k=g.dataset.set;S[k]=b.dataset.v;store.set(k,S[k]);
       if(k==="quality")$("qNote").textContent=QNOTE[S.quality];else{stopMove();applyCtrl()}}));
@@ -106,13 +108,13 @@ function openConnection(force){
   if(force)forced=true;
   const layer=forced?"pg1":"pg2",open=forced||!obs.ready;
   page(layer,"connection","Connection",`
-    ${obs.ready?`<div class="list" style="margin-top:14px"><div class="row"><span class="cdot"></span><span class="grow">Connected<small>${esc(S.collection||"OBS")} · ${esc(cfg.host)} · ${viaText()}</small></span></div></div>`:""}
+    ${obs.ready?`<div class="list" style="margin-top:14px"><div class="row"><span class="cdot"></span><span class="grow">Connected<small>${esc(S.collection||"OBS")} · ${esc(SECURE?location.hostname:cfg.host)} · ${viaText()}</small></span></div></div>`:""}
     <div class="sl">${forced?"Connect to OBS":"Connect to another PC"}</div>
     <div class="list"><div class="qr">${ICON.qr}<p><b>Scan the code on the PC</b>Open OBS Remote on the OBS PC. Point this phone's camera at the QR code in its window.</p></div></div>
     <details class="hand"${open?" open":""}><summary>Enter the details by hand</summary>
       <div class="list flist">
-        <div class="field"><label for="cHost">OBS PC address</label><input id="cHost" value="${esc(cfg.host)}" inputmode="url" autocapitalize="off" autocomplete="off"></div>
-        <div class="field"><label for="cPort">Port</label><input id="cPort" value="${esc(cfg.port)}" inputmode="numeric"></div>
+        <div class="field"${SECURE?" hidden":""}><label for="cHost">OBS PC address</label><input id="cHost" value="${esc(cfg.host)}" inputmode="url" autocapitalize="off" autocomplete="off"></div>
+        <div class="field"${SECURE?" hidden":""}><label for="cPort">Port</label><input id="cPort" value="${esc(cfg.port)}" inputmode="numeric"></div>
         <div class="field"><label for="cPw">Password</label><input id="cPw" type="password" value="${esc(cfg.pw)}" autocomplete="current-password"></div>
       </div>
       <div class="foot">The password is in OBS, under Tools › WebSocket Server Settings.</div>
@@ -144,6 +146,19 @@ function openScenes(){
       if(u){closePage("pg2");useScene(u.dataset.use)}}}});
   // thumbnails for rows that don't have one yet
   (async()=>{for(const n of S.scenes){if(pageState.pg2!=="scenes")break;if(!S.sthumbs[n])await sceneThumb(n)}})()}
+
+/* ---------- keep the screen on ----------
+   Screen Wake Lock: only in a secure context (the https address, or localhost), and only while the page is on
+   screen; the browser lets go when it's hidden, so it's asked for again each time the page comes back. */
+let wakeLock=null;
+const canWake=()=>isSecureContext&&"wakeLock" in navigator;
+async function keepAwake(){
+  if(!canWake())return;
+  if(S.awake&&!document.hidden){
+    if(wakeLock)return;
+    try{wakeLock=await navigator.wakeLock.request("screen");wakeLock.addEventListener("release",()=>{wakeLock=null})}catch{wakeLock=null}}
+  else if(wakeLock){const w=wakeLock;wakeLock=null;w.release().catch(()=>{})}}
+document.addEventListener("visibilitychange",keepAwake);
 
 /* ---------- self-update ----------
    server.py compares its VERSION with the one on GitHub and, on request, downloads main and restarts itself.

@@ -33,6 +33,7 @@ import zipfile
 import auth
 import autofix
 import listen
+import obsconn
 import tray
 import youtube
 
@@ -137,16 +138,10 @@ def obs_live():
     """Why an update must wait: OBS is streaming or recording (an installed copy's update stops this server, and
     with it Listen and the camera watcher, for about 15 s). None when OBS is idle or can't be asked (closed)."""
     try:
-        obs = youtube.connect()
-    except (OSError, ValueError):
-        return None
-    try:
         out = [what for what, req in (("streaming", "GetStreamStatus"), ("recording", "GetRecordStatus"))
-               if obs.call(req).get("outputActive")]
+               if obsconn.OBS.call(req).get("outputActive")]
     except (OSError, RuntimeError, ValueError):
         return None
-    finally:
-        obs.close()
     return "OBS is %s. Update when it has stopped." % " and ".join(out) if out else None
 
 
@@ -519,9 +514,22 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_json(403, {"error": why})
         return not why
 
+    @property
+    def via_tailnet(self):
+        """Did this come through `tailscale serve` (the https address)? It has its own listener on 127.0.0.1
+        (TAILNET_PORT), so it can't be told apart from a program on this PC by address."""
+        return getattr(self.server, "tailnet", False)
+
+    def local(self):
+        """A program on this PC (the setup window, the installer), not a phone."""
+        return self.client_address[0].startswith("127.") and not self.via_tailnet
+
     def note_phone(self, tailscale=None):
         """Remember which phones used the app lately, for the setup window's "phone connected" line."""
         ip = self.client_address[0]
+        if self.via_tailnet:  # tailscale serve passes the phone's own address on
+            ip = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip() or "tailnet"
+            tailscale = True
         if ip.startswith("::ffff:"):
             ip = ip[7:]
         if ip.startswith("127.") or ip == "::1":
@@ -532,11 +540,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             p["tailscale"] = tailscale
 
     def do_GET(self):
+        if self.path.split("?")[0] == "/ws" and self.via_tailnet:
+            return self.ws_proxy()
         if self.path.startswith("/api/") and not self.path.startswith("/api/phones"):
             self.note_phone()
         if self.path.split("?")[0] == "/api/phones":
             # Only for programs on this PC (the setup window): which phones used the app in the last hour.
-            if not self.client_address[0].startswith("127."):
+            if not self.local():
                 return self.send_json(403, {"error": "Not allowed"})
             now = time.time()
             return self.send_json(200, {"phones": sorted(
@@ -563,7 +573,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             try:
                 ip = ipaddress.ip_address(self.client_address[0])
                 ip = getattr(ip, "ipv4_mapped", None) or ip
-                ts = (ip in ipaddress.ip_network("100.64.0.0/10") or ip in ipaddress.ip_network("fd7a:115c:a1e0::/48")
+                ts = self.via_tailnet or (ip in ipaddress.ip_network("100.64.0.0/10") or ip in ipaddress.ip_network("fd7a:115c:a1e0::/48")
                       or (not ip.is_loopback and str(ip) in own_addresses()
                           and not local_client(str(ip), self.client_address[1], self.server.server_address[1])))
             except ValueError:
@@ -597,6 +607,52 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path.split("?")[0] == "/api/listen":
             return self.listen()
         return super().do_GET()
+
+    def ws_proxy(self):
+        """The https address's way to OBS. A page on https:// may only open wss:// websockets, and only to an address
+        with a certificate, so it can't reach obs-websocket at ws://PC:4455. It opens wss://<its own address>/ws
+        instead; tailscale serve turns that into ws:// to this listener, and this passes the bytes on to
+        obs-websocket on this PC, both ways, untouched. OBS checks the password itself, as for a direct connection."""
+        if (self.headers.get("Upgrade") or "").lower() != "websocket":
+            return self.send_json(400, {"error": "Websocket only"})
+        try:
+            with open(autofix.WS_CONFIG, encoding="utf-8") as f:
+                port = int(json.load(f).get("server_port") or 4455)
+        except (OSError, ValueError):
+            port = 4455
+        try:
+            up = socket.create_connection(("127.0.0.1", port), timeout=5)
+        except OSError:
+            return self.send_json(502, {"error": "OBS isn't answering"})
+        up.settimeout(None)
+        skip = {"host", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto"}
+        head = ["GET / HTTP/1.1", "Host: 127.0.0.1:%d" % port]
+        head += ["%s: %s" % (k, v) for k, v in self.headers.items() if k.lower() not in skip and not k.lower().startswith("tailscale-")]
+        up.sendall(("\r\n".join(head) + "\r\n\r\n").encode("latin-1"))
+        self.close_connection = True
+        down = self.connection
+        down.settimeout(None)
+
+        def pipe(src, dst):
+            try:
+                while True:
+                    data = src.recv(65536)
+                    if not data:
+                        break
+                    dst.sendall(data)
+            except OSError:
+                pass
+            for sock in (src, dst):
+                try:
+                    sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+        t = threading.Thread(target=pipe, args=(up, down), daemon=True)
+        t.start()
+        pipe(down, up)
+        t.join(5)
+        up.close()
 
     def listen(self):
         """Stream what OBS monitors as raw 24 kHz mono s16le until the phone stops (see listen.py)."""
@@ -664,7 +720,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.send_json(200 if r.get("ok") else 409, r)
         if self.path == "/api/quit":
             # Only for programs on this PC (setup, the installer): stop cleanly, so the tray icon goes too.
-            if not self.client_address[0].startswith("127."):
+            if not self.local():
                 return self.send_json(403, {"error": "Not allowed"})
             self.send_json(200, {"ok": True})
             threading.Thread(target=self.server.shutdown).start()
@@ -770,6 +826,36 @@ class Server(http.server.ThreadingHTTPServer):
     # Without it, Windows refuses a taken port, and the error below says so.
     allow_reuse_address = os.name != "nt"
     allow_reuse_port = False
+    # Connections waiting to be accepted. The default, 5, is too few for the https address: browsers ask for the
+    # app's files all at once over HTTP/2, tailscale serve opens a connection to this server for each, and the ones
+    # past the queue are refused (Tailscale answers 502; seen 2026-12-09 with 13 files).
+    request_queue_size = 64
+
+
+# The https address: `tailscale serve` (set up from the setup window) forwards https://<PC>.<tailnet>.ts.net/ to this
+# second listener, which only this PC can reach. Everything arriving on it is a phone on the tailnet, even though it
+# comes from 127.0.0.1, so local-only requests (/api/quit, /api/phones) are refused there (Handler.local).
+TAILNET_PORT = int(os.environ.get("OBS_REMOTE_TAILNET_PORT") or (PORT + 10000 if PORT + 10000 < 65536 else PORT - 10000))
+
+
+def start_tailnet(seconds=30):
+    """Serve the tailnet listener from a thread, retrying while a copy that's restarting still holds the port.
+    Returns the thread (the server, once bound, is its .srv)."""
+    def run():
+        for _ in range(seconds * 2):
+            try:
+                t.srv = Server(("127.0.0.1", TAILNET_PORT), functools.partial(Handler, directory=ROOT))
+                break
+            except OSError:
+                time.sleep(0.5)
+        else:
+            return  # the https address won't work; the LAN address is unaffected
+        t.srv.tailnet = True
+        t.srv.serve_forever()
+    t = threading.Thread(target=run, name="tailnet", daemon=True)
+    t.srv = None
+    t.start()
+    return t
 
 
 def port_taken():
@@ -796,6 +882,7 @@ if __name__ == "__main__":
         sys.exit(f"Can't use port {PORT}: {err}. Close the program using it, or run Install.bat -Port 8766.")
     autofix.start()
     youtube.start()
+    tailnet = start_tailnet()
 
     def tray_state():
         rel, cur = _latest["release"], local_version()  # only what a phone's update check already fetched
@@ -830,6 +917,9 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     srv.server_close()
+    if tailnet.srv:  # let a restarted copy have the port at once
+        tailnet.srv.shutdown()
+        tailnet.srv.server_close()
     if icon:
         icon.close()
     if RESTART.is_set():

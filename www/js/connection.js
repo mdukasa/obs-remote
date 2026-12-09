@@ -10,14 +10,14 @@ function setConn(state,label){S.conn=state;$("connDot").className="conn "+(state
 // Over Tailscale or the local network? The installer shares the PC's LAN address over Tailscale, so the same icon
 // works both ways; the server says which way this connection came in. Asked again on every (re)connect.
 S.via="";
-const viaText=()=>S.via?"via Tailscale":"local network";
+const viaText=()=>SECURE?"secure, via Tailscale":S.via?"via Tailscale":"local network";
 async function checkVia(){
   try{S.via=(await (await fetch("/api/net",{cache:"no-store"})).json()).tailscale?"Tailscale":""}catch{S.via=""}
   if(obs.ready)$("sub").textContent="OBS · "+viaText()}
 async function connect(){
   clearTimeout(retryT);setConn("wait","Connecting…");
   try{
-    await obs.connect(`ws://${cfg.host}:${cfg.port}`,cfg.pw);
+    await obs.connect(SECURE?`wss://${location.host}/ws`:`ws://${cfg.host}:${cfg.port}`,cfg.pw);
     retry=0;setConn("ok","OBS · "+viaText());showDown(null);checkVia();closeForced();await loadAll();
   }catch(e){
     setConn("err","Not connected");checkObsDown();

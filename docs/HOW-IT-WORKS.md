@@ -22,7 +22,7 @@ phone browser ──http :8765──▶ server.py (the page, plus a few /api/ ca
   Browsers never send the `#` part to the server, so it isn't in any request or log.
 - **Local or Tailscale:** `GET /api/net` returns `{tailscale: true}` when the request came from a Tailscale address (`100.64.0.0/10` or `fd7a:115c:a1e0::/48`), or from this PC's own LAN address, which is how traffic through the installer's route arrives (a phone on the real LAN never has it). A browser on the PC itself opening its LAN address also arrives from that address; then a program on the PC owns the other end of the connection, which `local_client` finds in Windows' TCP table (`GetExtendedTcpTable` with owning process), so it counts as local. Routed traffic has no local socket behind it (or one owned by Tailscale). The page asks on every (re)connect and shows *OBS · via Tailscale* in the header and *via Tailscale* under Settings → Connection. Nothing else changes: with the installer's route the address is the same either way.
 - **Home screen:** `manifest.webmanifest` (PNG icons at 192/512, a maskable one, `apple-touch-icon.png` for iPhones) and `sw.js`, a service worker that caches nothing.
-  iPhones add it as a full-screen app from plain http. Chrome and Edge only offer *Install app* on https or localhost; at `http://192.168…` they make a shortcut that opens in the browser.
+  iPhones add it as a full-screen app from plain http. Chrome and Edge only offer *Install app* on https or localhost; at `http://192.168…` they make a shortcut that opens in the browser. The secure address (see *Secure address*) is https, so there they do.
   The icon PNGs are drawn from `icon.svg`; redraw them if it changes.
 
 ## The PC's own actions (`auth.py`)
@@ -83,7 +83,7 @@ OBS opens on the desktop of whoever is signed in, because the server runs in tha
 ## Going live on YouTube (`youtube.py`, `youtube.ps1`)
 When OBS is signed in to a YouTube account (no stream key), it won't stream until a broadcast is set up in its *YouTube Broadcast Setup* dialog on the PC, and obs-websocket has no request for that.
 - **Broadcast already set up** (someone used *Manage Broadcast* on the PC to create one or pick a scheduled one): **Go live** just asks "Start the stream?" and sends `StartStream`, which goes live to it.
-  OBS doesn't report this state, so a watcher thread in `youtube.py` keeps an obs-websocket connection and polls `GetStreamServiceSettings` every 3 s. Setting up a broadcast puts a new `broadcast_id` there; the id of the last stream is remembered (`youtube_state.json` in the data folder).
+  OBS doesn't report this state, so a watcher thread in `youtube.py` uses the server's OBS connection (`obsconn.py`) and polls `GetStreamServiceSettings` every 3 s. Setting up a broadcast puts a new `broadcast_id` there; the id of the last stream is remembered (`youtube_state.json` in the data folder).
   A different id that hasn't streamed yet = a broadcast is waiting (`GET /api/youtube` → `{ready}`).
   OBS forgets a set-up broadcast when it restarts, so when OBS's process id changes the watcher counts the current id as used.
 - **Detection:** the stream service is YouTube, profile parameter `Auth/Type` is YouTube and `YouTube/ChannelName` is set. Otherwise **Go live** just sends `StartStream`.
@@ -153,7 +153,7 @@ Requests used: `ptz_list_devices`, `ptz_get_state`, `ptz_move`, `ptz_stop`, `ptz
 At SMIC, FoMaKo NDI|HX cameras into DistroAV 6.1.1 / NDI 6.3.2 sometimes stalled: OBS kept showing the last frame and logged nothing.
 The PTZ link stayed connected, and re-selecting the NDI source fixed it every time.
 `server.py` starts a thread that does this re-select by itself:
-- It connects to obs-websocket on 127.0.0.1 with a small built-in websocket client, using the port and password from OBS's own `obs-websocket/config.json`.
+- It asks OBS through the server's one OBS connection (`obsconn.py`, see *The server's OBS connection*), which uses the port and password from OBS's own `obs-websocket/config.json`.
 - **Sources watched:** NDI inputs that carry an obs-ptz camera, plus pictures chosen for those cameras in the app. Only while they're active or showing.
 - **Frozen means:**
   - The picture showed at least 3 different frames in the 40 s before, then exactly the same frame for 20 s.
@@ -294,9 +294,26 @@ To test one on a single PC, run `py server.py update v1.3.0-beta1`.
 - The page checks `/api/version` when it loads, when Settings opens and every 6 hours. When the server reports an update, it shows a dot on ⋮ and on its Settings item.
 - Before 1.2.0, copies followed the `VERSION` file on `main` instead. A 1.1.x copy therefore moves to 1.2.0 when `main` says 1.2.0, and follows releases from then on.
 
+## The server's OBS connection (`obsconn.py`)
+Everything the server asks OBS goes through one connection, `obsconn.OBS`: the camera watcher (`autofix.py`), the YouTube watcher and Go live (`youtube.py`), Listen's monitoring-device lookup (`listen.py`) and the update's live check (`server.obs_live`). Before 1.16 each opened its own, so OBS saw three or four clients from the server and some logged in again for every question.
+- It uses `autofix.OBS`, the small standard-library websocket client (requests only, no events), with the port and password from obs-websocket's `config.json`. It connects on first use, from any thread.
+- One request at a time: a lock covers each request and its answer, so the threads take turns. A watcher's screenshot costs OBS about 8 ms, so nothing waits long.
+- A request OBS refuses raises `RuntimeError` and keeps the connection. Anything else (OBS closed, a timeout, a wrong password) drops it, and the next call connects again, which is how every watcher gets through an OBS restart.
+- `OBS_REMOTE_OBS_HOST` points it at another PC (testing only). Setup (`core.obs_probe`) runs in its own process and still uses its own short connection.
+
+## Secure address (https over Tailscale)
+Plain `http://` pages can't keep the screen on (Screen Wake Lock), can't be installed as an app in Chrome and Edge, and have no `crypto.subtle`. All of these need a secure origin, which a LAN address can't have. A tailnet can: `tailscale serve` gives the PC `https://<pc>.<tailnet>.ts.net/` with a real certificate, reachable only from the tailnet.
+- **Setup:** the Tailscale card in the setup window shows it (`core.https_status`: `CertDomains` from `tailscale status --json`, and whether `tailscale serve status --json` sends `<domain>:443` `/` to this server). **Turn on the secure address** runs `tailscale serve --bg --https=443 http://127.0.0.1:<TAILNET_PORT>`; turning it off runs `tailscale serve --https=443 off`. If the tailnet has no HTTPS certificates, the card links to Tailscale's DNS page instead. If something else already uses `:443` on the PC, setup leaves it alone and says so. Uninstalling turns it off only if it points at this server. The first request after turning it on can take a minute while Tailscale gets the certificate.
+- **QR code:** `https://<domain>/#pw=...` (no OBS port: the page doesn't use it there), folded under the main code. localStorage belongs to the address, so it's a separate login and home-screen icon.
+- **The tailnet listener:** `tailscale serve` connects from 127.0.0.1 and passes the phone's address in `X-Forwarded-For` (checked 2026-12-09). If it used the main port, every phone on the tailnet would look like a program on this PC, and could use `/api/quit` and `/api/phones`. So the server opens a second listener on `127.0.0.1:TAILNET_PORT` (page port + 10000: 18765) for serve alone (`start_tailnet`, retrying for 30 s while a restarting copy lets go of it). On it, `Handler.local()` is always false, `/api/net` says Tailscale, and the phone list uses `X-Forwarded-For`. No firewall rule is needed: only Tailscale on this PC connects to it.
+- **OBS over wss:** an https page may only open `wss://` websockets, so it can't reach `ws://PC:4455`. On https the page opens `wss://<its own address>/ws` (`SECURE` in `ui.js`); serve hands that to the tailnet listener as a normal websocket request, and `Handler.ws_proxy` opens `127.0.0.1:<OBS port>`, forwards the request with `Host` rewritten and the `X-Forwarded-*` and `Tailscale-*` headers dropped, then copies bytes both ways until either side closes. OBS checks the password exactly as for a direct connection. `/ws` exists only on the tailnet listener.
+- **Connection queue:** over https the browser asks for all 14 files at once (HTTP/2) and serve opens a connection per file. Python's default queue of 5 waiting connections refused the rest (Tailscale answered 502, half the page loaded), so `Server.request_queue_size` is 64.
+- **Keep the screen on** (*Settings > This phone*, on by default): `navigator.wakeLock.request("screen")` while the page is on screen, asked for again on every `visibilitychange` (the browser lets go when it's hidden). Off plain http the switch is greyed out and says why.
+- Checked 2026-12-09 at MMIC: page, CSS and scripts load in Edge over https with no errors, service worker active, no installability errors except Playwright's own incognito profile (the LAN address adds `not-from-secure-origin`), Wake Lock granted, OBS's Hello over `wss://.../ws`, Listen streams through serve, `/api/phones` answers 403.
+
 ## Tests (`tests/`)
 `python -m unittest discover -s tests -v`, standard-library `unittest`; `.github/workflows/tests.yml` runs it on Windows with Python 3.8 and 3.12 on every push.
-- `test_auth`, `test_server`, `test_http` (the real server on a spare port), `test_release`, `test_repo` (`.ps1` files ASCII-only, `VERSION`, QR codes decoded back with OpenCV when it's installed).
+- `test_auth`, `test_server`, `test_http` (the real server on a spare port), `test_tailnet` (the https listener's refusals and `/ws` against a fake OBS), `test_obsconn`, `test_setup_https`, `test_release`, `test_repo` (`.ps1` files ASCII-only, `VERSION`, QR codes decoded back with OpenCV when it's installed).
 - `test_smoke`: the real page from the real server in Edge (or Chrome) through Playwright for Python (`pip install playwright`; it uses the installed browser, so no `playwright install`). `tests/smoke/fake_obs.js` replaces `WebSocket` before the page loads and answers like OBS for a made-up venue, recording every request in `window.__sent`. It checks the scene keys and tally, preview then TAKE, the Buttons tab running a macro, a PTZ move that stops when the finger lifts, the audio rows, and that Listen's one-time key passes `auth.check`. Any page error, unhandled rejection or CSP violation fails the test. Skipped without Playwright.
 
 ## README screenshots

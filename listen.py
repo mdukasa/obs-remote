@@ -9,7 +9,6 @@ for each phone that's listening. Capture runs only while at least one phone list
 """
 import array
 import ctypes
-import json
 import queue
 import struct
 import subprocess
@@ -18,7 +17,6 @@ import time
 import uuid
 from ctypes import POINTER, byref, c_int, c_int64, c_uint32, c_void_p, c_wchar_p
 
-import autofix
 
 RATE = 24000      # what the phone gets: 24 kHz mono s16le, 48 KB/s
 CHUNK = 960       # 40 ms per piece sent to a phone
@@ -252,23 +250,13 @@ def open_capture(dev_id):
     return Loopback(dev_id)
 
 
-def obs_password():
-    with open(autofix.WS_CONFIG, encoding="utf-8") as f:
-        cfg = json.load(f)
-    return cfg, (cfg.get("server_password", "") if cfg.get("auth_required", True) else None)
-
-
 def monitoring_device():
-    """OBS's monitoring device (id, name) from the current profile, asked over obs-websocket."""
-    cfg, pw = obs_password()
-    obs = autofix.OBS("127.0.0.1", int(cfg.get("server_port", 4455)), pw or "")
-    try:
-        get = lambda n: obs.call("GetProfileParameter", {"parameterCategory": "Audio", "parameterName": n})
-        dev_id = get("MonitoringDeviceId").get("parameterValue") or "default"
-        name = get("MonitoringDeviceName").get("parameterValue") or "Default"
-        return dev_id, name
-    finally:
-        obs.close()
+    """OBS's monitoring device (id, name) from the current profile, asked over the server's OBS connection."""
+    import obsconn
+    get = lambda n: obsconn.OBS.call("GetProfileParameter", {"parameterCategory": "Audio", "parameterName": n})
+    dev_id = get("MonitoringDeviceId").get("parameterValue") or "default"
+    name = get("MonitoringDeviceName").get("parameterValue") or "Default"
+    return dev_id, name
 
 
 def pump():

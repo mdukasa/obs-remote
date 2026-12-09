@@ -2,7 +2,6 @@ import io
 import os
 import shutil
 import tempfile
-import time
 import unittest
 import zipfile
 from unittest import mock
@@ -164,18 +163,9 @@ class ObsStateCacheTests(unittest.TestCase):
 
 
 class ObsLiveTests(unittest.TestCase):
-    class FakeOBS:
-        def __init__(self, stream, record):
-            self.out = {"GetStreamStatus": stream, "GetRecordStatus": record}
-
-        def call(self, req):
-            return {"outputActive": self.out[req]}
-
-        def close(self):
-            pass
-
     def live(self, stream, record):
-        with mock.patch.object(server.youtube, "connect", return_value=self.FakeOBS(stream, record)):
+        out = {"GetStreamStatus": stream, "GetRecordStatus": record}
+        with mock.patch.object(server.obsconn.OBS, "call", side_effect=lambda req, data=None: {"outputActive": out[req]}):
             return server.obs_live()
 
     def test_idle(self):
@@ -186,7 +176,7 @@ class ObsLiveTests(unittest.TestCase):
         self.assertIn("recording", self.live(False, True))
 
     def test_obs_closed_counts_as_idle(self):
-        with mock.patch.object(server.youtube, "connect", side_effect=OSError("refused")):
+        with mock.patch.object(server.obsconn.OBS, "call", side_effect=OSError("refused")):
             self.assertIsNone(server.obs_live())
 
 

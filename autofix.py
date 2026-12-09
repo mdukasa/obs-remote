@@ -223,25 +223,18 @@ def watch(obs):
         time.sleep(INTERVAL)
 
 
-def run(host=None):
-    """Keep watching for the life of the server; reconnect to OBS whenever it restarts."""
-    host = host or os.environ.get("OBS_REMOTE_OBS_HOST", "127.0.0.1")
+def run():
+    """Keep watching for the life of the server, through the server's one OBS connection (obsconn.py), which
+    connects again by itself whenever OBS restarts."""
+    import obsconn  # not at the top: obsconn uses this module's client
+    obs = obsconn.OBS
     while True:
-        obs = None
         try:
-            with open(WS_CONFIG, encoding="utf-8") as f:
-                cfg = json.load(f)
-            if not cfg.get("server_enabled"):
-                raise OSError("OBS WebSocket server is off")
-            obs = OBS(host, int(cfg.get("server_port", 4455)),
-                      cfg.get("server_password", "") if cfg.get("auth_required", True) else "")
+            obs.call("GetVersion")  # connects, or says why not
             STATE.update(running=True, error=None)
             watch(obs)
         except Exception as e:  # OBS closed, not installed, wrong password...: wait and try again
             STATE.update(running=False, error=str(e) or type(e).__name__, watching=[])
-        finally:
-            if obs:
-                obs.close()
         time.sleep(15)
 
 

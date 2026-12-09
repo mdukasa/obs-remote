@@ -1,7 +1,6 @@
 """Rules about the repository itself that have bitten before."""
 import glob
 import os
-import re
 import unittest
 
 import support
