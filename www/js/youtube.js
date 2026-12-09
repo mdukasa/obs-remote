@@ -43,7 +43,7 @@ function ytSheet(v){
 let ytBusy=false;  // one Go live at a time: a second tap mustn't run the PC's dialog again
 async function ytGoLive(f){if(ytBusy)return;buzz();
   const lock=on=>on?$("scrim").dataset.lock=1:delete $("scrim").dataset.lock;
-  sheet(`<h3>Going live…</h3><p>Setting up the broadcast in OBS on the PC. This takes a few seconds.</p>`);lock(true);
+  sheet(`<h3>Going live…</h3><p>Setting up the broadcast in OBS on the PC. This takes a few seconds.</p><div class="busy" role="progressbar" aria-label="Going live"></div>`);lock(true);
   ytBusy=true;
   try{
     const r=await fetch("/api/youtube/golive",{method:"POST",headers:{"X-OBS-Remote":"1","X-OBS-Remote-Key":await authKey(),"Content-Type":"application/json"},
