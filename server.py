@@ -468,8 +468,9 @@ _csp = {"mtime": None, "value": ""}
 
 
 def csp():
-    """Content-Security-Policy for the app. The page's one inline <script> is allowed by its SHA-256 (worked out
-    again whenever index.html changes), so a scene or source name that slipped past esc() still couldn't run code.
+    """Content-Security-Policy for the app. Scripts only from this server (www/js), so a scene or source name that
+    slipped past esc() still couldn't run code; an inline <script> in index.html, if one is ever added, is allowed
+    by its SHA-256 (worked out again whenever index.html changes).
     Styles stay inline-able (the page sets style="" in its markup); pictures come as data: URLs from OBS; the
     websocket may go to whatever host and port the phone's Connection settings name."""
     path = os.path.join(ROOT, "index.html")

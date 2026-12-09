@@ -8,3 +8,5 @@
 .gitignore export-ignore
 .github export-ignore
 installer export-ignore
+tests export-ignore
+release.py export-ignore

@@ -1,0 +1,81 @@
+// OBS Remote: helpers, icons, saved settings and the app's state.
+// One of the app's scripts, loaded in order by index.html; they share one global scope (see docs/HOW-IT-WORKS.md).
+"use strict";
+/* ---------- helpers ---------- */
+const $=id=>document.getElementById(id);
+/* ---------- icons ----------
+   One line-icon style for the whole app: 24x24, 2 px strokes, round ends, drawn in the text colour.
+   Static markup uses <i class="ic" data-i="name"></i>, filled in when the script starts. */
+const svgI=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICON={
+  wifi:svgI('<path d="M2 8.8a15 15 0 0 1 20 0M5 12.4a10 10 0 0 1 14 0M8.5 15.9a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/>'),
+  monitor:svgI('<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>'),
+  switcher:svgI('<rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="14" width="5" height="6" rx="1"/><rect x="9.5" y="14" width="5" height="6" rx="1"/><rect x="16" y="14" width="5" height="6" rx="1"/>'),
+  mixer:svgI('<path d="M6 4v16M12 4v16M18 4v16"/><rect x="4" y="13" width="4" height="3" rx="1" fill="currentColor"/><rect x="10" y="7" width="4" height="3" rx="1" fill="currentColor"/><rect x="16" y="11" width="4" height="3" rx="1" fill="currentColor"/>'),
+  camera:svgI('<path d="M15 10l5-3v10l-5-3z"/><rect x="3" y="6" width="12" height="12" rx="2"/>'),
+  phone:svgI('<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18.5h2"/>'),
+  info:svgI('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'),
+  more:svgI('<circle cx="12" cy="5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="19" r="1.3"/>'),
+  sliders:svgI('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'),
+  back:svgI('<path d="M15 5l-7 7 7 7"/>'),
+  qr:svgI('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>'),
+  star:svgI('<path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1.1 6.2L12 17.4l-5.6 2.9 1.1-6.2L3 9.7l6.2-.9z"/>'),
+  starOn:'<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1.1 6.2L12 17.4l-5.6 2.9 1.1-6.2L3 9.7l6.2-.9z"/></svg>',
+  gauge:svgI('<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/>'),
+  dpad:svgI('<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>'),
+  speaker:svgI('<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>'),
+  shuffle:svgI('<path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>'),
+  headphones:svgI('<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z"/>'),
+  take:svgI('<path d="M4 12h15M13 6l6 6-6 6"/>'),
+  broadcast:svgI('<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49M19.07 4.93a10 10 0 0 1 0 14.14M4.93 19.07a10 10 0 0 1 0-14.14"/>'),
+  rec:svgI('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/>'),
+  stop:svgI('<rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" stroke="none"/>'),
+  refresh:svgI('<path d="M21 4v5h-5"/><path d="M20.1 15a8.5 8.5 0 1 1-1.9-8.9L21 9"/>'),
+  zoomIn:svgI('<circle cx="11" cy="11" r="7"/><path d="M20.5 20.5l-4.5-4.5M11 8v6M8 11h6"/>'),
+  zoomOut:svgI('<circle cx="11" cy="11" r="7"/><path d="M20.5 20.5l-4.5-4.5M8 11h6"/>'),
+  focusNear:svgI('<path d="M12 21v-8"/><path d="M8 4l4 3 4-3v5a4 4 0 0 1-8 0z"/><path d="M12 18c-2.5 0-4-1.5-4-3.5M12 18c2.5 0 4-1.5 4-3.5"/>'),
+  focusFar:svgI('<path d="M3 20l6-9 4 5 3-4 5 8z"/>'),
+  autofocus:svgI('<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="12" r="3"/>'),
+  power:svgI('<path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10"/>'),
+  volOff:svgI('<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/>'),
+  presets:svgI('<rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'),
+  bolt:svgI('<path d="M13 2L4.5 13.5H12L11 22l8.5-11.5H12z"/>'),
+  check:svgI('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  pause:svgI('<path d="M9 5v14M15 5v14"/>'),
+};
+document.querySelectorAll("[data-i]").forEach(e=>{e.innerHTML=ICON[e.dataset.i]||""});
+const store={get(k,d){try{const v=localStorage.getItem("obsr."+k);return v===null?d:JSON.parse(v)}catch{return d}},
+             set(k,v){try{localStorage.setItem("obsr."+k,JSON.stringify(v))}catch{}}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let toastT;function toast(msg,err){const t=$("toast");t.textContent=msg;t.className="toast show"+(err?" err":"");clearTimeout(toastT);toastT=setTimeout(()=>t.className="toast",err?4000:2000)}
+const fail=e=>{console.warn(e);toast(e.message||String(e),true)};
+const tc=s=>(s||"00:00:00").split(".")[0];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function buzz(ms=12){try{navigator.vibrate&&navigator.vibrate(ms)}catch{}}
+
+let sheetClosed=null;
+function sheet(html,bind){
+  $("sheet").innerHTML=html;$("scrim").classList.add("show");
+  const close=()=>{$("scrim").classList.remove("show");const f=sheetClosed;sheetClosed=null;f&&f()};
+  $("sheet").querySelectorAll("[data-close]").forEach(b=>b.onclick=close);
+  bind&&bind(close);return close}
+$("scrim").addEventListener("click",e=>{if(e.target===$("scrim")&&!$("scrim").dataset.lock){$("scrim").classList.remove("show");const f=sheetClosed;sheetClosed=null;f&&f()}});
+function confirmSheet(title,text,okLabel,danger,onOk){
+  sheet(`<h3>${esc(title)}</h3><p>${esc(text)}</p><div class="btns"><button data-close>Cancel</button><button class="${danger?"danger":"primary"}" id="sheetOk">${esc(okLabel)}</button></div>`,
+    close=>$("sheetOk").onclick=()=>{close();onOk()})}
+
+/* ---------- state ---------- */
+const obs=new OBS();
+const S={scenes:[],program:"",preview:"",studio:false,stream:{},rec:{},stats:null,audio:[],showAllAudio:false,
+  devices:[],dev:store.get("dev",""),presets:{},thumbs:{},showAllPresets:false,liveSources:new Set(),
+  // Speed = share of each camera's max speed in its obs-ptz filter. 100% moves exactly like obs-ptz's own dock
+  // (which asks for full speed and lets obs-ptz cap it at the max). New key: the old one defaulted to 50%.
+  speed:store.get("speed2",1),collection:"",fav:new Set(),sthumbs:{},
+  face:store.get("face","move"),ctrl:store.get("ctrl","buttons"),quality:store.get("quality","balanced"),tab:"tabLive"};
+const cfg={host:store.get("host",location.hostname||"localhost"),port:store.get("port",4455),pw:store.get("pw","")};
+// Sign-in link: the installer's QR code opens http://PC:8765/#pw=...(&port=...). The #fragment never reaches the
+// server. Save it like a typed-in login, then take it out of the address bar (and the home-screen icon's address).
+(()=>{const h=new URLSearchParams(location.hash.slice(1));if(!h.has("pw")&&!h.has("port"))return;
+  cfg.host=location.hostname||cfg.host;cfg.pw=h.get("pw")||"";cfg.port=+h.get("port")||4455;
+  store.set("host",cfg.host);store.set("port",cfg.port);store.set("pw",cfg.pw);
+  history.replaceState(null,"",location.pathname+location.search)})();

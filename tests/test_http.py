@@ -47,17 +47,28 @@ class HttpTests(unittest.TestCase):
         _, _, body = self.req("/api/challenge")
         return auth.proof(json.loads(body)["nonce"], PW)
 
-    def test_page_headers_and_script_hash(self):
+    def test_page_headers_and_scripts(self):
         code, h, body = self.req("/")
         self.assertEqual(code, 200)
         self.assertEqual(h["X-Frame-Options"], "DENY")
-        self.assertIn("frame-ancestors 'none'", h["Content-Security-Policy"])
-        # The browser hashes the script as its parser sees it: CRLF turned into LF.
-        scripts = re.findall(rb"<script>(.*?)</script>", body.replace(b"\r\n", b"\n"), re.S)
-        self.assertEqual(len(scripts), 1, "the CSP covers inline <script> blocks; inline on...= handlers would be blocked")
-        want = base64.b64encode(hashlib.sha256(scripts[0]).digest()).decode()
-        self.assertIn("'sha256-%s'" % want, h["Content-Security-Policy"])
-        self.assertNotRegex(body.decode("utf-8"), r"<[^>]+\son[a-z]+\s*=", "inline event handlers don't run under the CSP")
+        csp = h["Content-Security-Policy"]
+        self.assertIn("frame-ancestors 'none'", csp)
+        script_src = re.search(r"script-src ([^;]*)", csp).group(1)
+        self.assertNotIn("unsafe", script_src)
+        page = body.decode("utf-8")
+        # The app's code is in www/js/*.js, all from this server: no inline scripts or on...= handlers to allow.
+        inline = re.findall(r"<script>(.*?)</script>", page.replace("\r\n", "\n"), re.S)
+        for code_ in inline:  # if one is ever added, the CSP must carry its hash
+            want = base64.b64encode(hashlib.sha256(code_.encode()).digest()).decode()
+            self.assertIn("'sha256-%s'" % want, script_src)
+        self.assertNotRegex(page, r"<[^>]+\son[a-z]+\s*=", "inline event handlers don't run under the CSP")
+        srcs = re.findall(r'<script src="([^"]+)"', page)
+        self.assertTrue(srcs and srcs[-1] == "js/main.js", "main.js starts the app, so it must load last")
+        for src in srcs + re.findall(r'<link rel="stylesheet" href="([^"]+)"', page):
+            self.assertEqual(self.req("/" + src)[0], 200, src)
+        self.assertEqual(sorted(os.path.basename(s_) for s_ in srcs),
+                         sorted(f for f in os.listdir(os.path.join(server.ROOT, "js")) if f.endswith(".js")),
+                         "every file in www/js is loaded by index.html")
 
     def test_update_needs_header_and_key(self):
         self.assertEqual(self.req("/api/update", "POST")[0], 403)

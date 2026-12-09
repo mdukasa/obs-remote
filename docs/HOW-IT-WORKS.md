@@ -12,7 +12,9 @@ phone browser ──http :8765──▶ server.py (the page, plus a few /api/ ca
   OBS itself is controlled by the phone directly over obs-websocket.
   Port: first argument, else `OBS_REMOTE_PORT`, else 8765.
   On Windows it binds without `SO_REUSEADDR`, which there would let it share a port another program already listens on (that program then gets the requests). It also checks that nothing answers on 127.0.0.1 first, and otherwise exits saying the port is taken.
-- `www/index.html` is the whole app: no build step and no external downloads. It speaks obs-websocket v5 directly.
+- `www/` is the whole app: no build step and no external downloads. It speaks obs-websocket v5 directly.
+  `index.html` is the markup, `app.css` the look, and `js/*.js` the code: plain scripts (not modules) that `index.html` loads in order, so they share one global scope as when they were one inline script. `obs.js` (websocket client), `ui.js` (helpers, icons, state), `connection.js`, one file per tab or feature (`switcher.js`, `youtube.js`, `buttons.js`, `audio.js`, `monitors.js`, `ptz.js`, `listen.js`, `pages.js`), and `main.js` last, which starts the app.
+  Code that runs while a file loads may only use what earlier files define; anything run later (handlers, timers) may use any file. A new file needs its `<script src>` in `index.html` (the tests check every `js/*.js` is loaded and `main.js` comes last).
 - A plain `http://` LAN page has no `crypto.subtle`, so the page has its own SHA-256 for the websocket login.
 - The password is stored in the phone browser's local storage.
 - **Sign-in link:** the installer's QR code opens `http://PC:8765/#pw=PASSWORD` (percent-encoded; `&port=N` when OBS's websocket isn't on 4455).
@@ -29,7 +31,7 @@ The page is plain `http://`, so the proof must be useless to anyone who sees it.
 `X-OBS-Remote-Key: <nonce>.<base64(SHA-256(nonce + ":" + base64(SHA-256("obs-remote-listen:" + password))))>`, compared in constant time. With OBS's authentication off, no key is needed.
 Up to 1.14 the key was the inner hash alone, the same every time: seen once on the network, it worked until the password changed. A page that old gets *OBS Remote was updated. Reload the page.*
 
-**Headers:** every response carries `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and a `Content-Security-Policy` (`server.csp()`). The page's one inline `<script>` is allowed by its SHA-256, worked out again whenever `index.html` changes (after turning CRLF into LF, as the browser's parser does), so a scene or source name that slipped past `esc()` couldn't run code. Inline styles stay allowed, pictures may be `data:` URLs, and the websocket may go to any host (`ws: wss:`), as the Connection settings allow. Inline `on…=` attributes and `javascript:` links won't run: set handlers from the script.
+**Headers:** every response carries `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and a `Content-Security-Policy` (`server.csp()`). Scripts may only come from this server (`js/*.js`), so a scene or source name that slipped past `esc()` couldn't run code. If an inline `<script>` is ever added, `csp()` allows it by its SHA-256, worked out again whenever `index.html` changes (after turning CRLF into LF, as the browser's parser does). Inline styles stay allowed, pictures may be `data:` URLs, and the websocket may go to any host (`ws: wss:`), as the Connection settings allow. Inline `on…=` attributes and `javascript:` links won't run: set handlers from the script.
 
 ## Pictures
 Monitors call `GetSourceScreenshot` back to back, with one request in flight per monitor, so slow Wi-Fi lowers the frame rate instead of adding delay.

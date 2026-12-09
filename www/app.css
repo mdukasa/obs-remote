@@ -1,0 +1,368 @@
+/* Look: the gear people already know (docs/redesign-prototype.html has the reasoning).
+   - OBS-like neutral greys; colour only means something: red = on air (program, LIVE), green = preview,
+     blue = selected / switched on, amber = needs attention (muted, update). Stop controls are not red.
+   - one key for everything you press (scenes, presets): picture on top, name below, lit border for its state.
+   - the system font, as OBS uses. Every icon comes with a word, except ⋮, back and star. */
+:root{
+  --bg:#17181c; --panel:#1f2025; --key:#2a2b31; --key-hi:#353740; --line:#393b44; --text:#ececee; --dim:#9a9ca5;
+  --sel:#4f7dd8; --sel-dim:#13284a; --sel-text:#a9c4ff; --pgm:#e5372f; --pgm-dim:#3a1715; --pvw:#2fbf57; --pvw-dim:#132a1a; --warn:#e9a23b;
+  --gap:8px; --hh:56px;
+  --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
+}
+[hidden]{display:none!important}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
+body{padding:var(--safe-t) 0 calc(66px + var(--safe-b))}
+button{font:inherit;color:inherit;background:var(--key);border:1px solid var(--line);border-radius:8px;padding:12px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:active{background:var(--key-hi)}
+button:disabled{opacity:.4}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+.wrap{max-width:560px;margin:0 auto;padding:0 14px}
+.ic{display:inline-flex;flex:none;font-style:normal;line-height:0}
+.ic svg{width:1.2em;height:1.2em}
+
+/* header: connection, collection, status tags, ⋮ */
+header{position:sticky;top:0;z-index:6;background:var(--bg);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;gap:8px;height:var(--hh)}
+.conn{width:8px;height:8px;border-radius:50%;background:var(--pgm);flex:none}
+.conn.ok{background:var(--pvw)}.conn.wait{background:var(--warn)}
+.ttl{flex:1;min-width:0;display:flex;flex-direction:column}
+.ttl b{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ttl small{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Stream / Record: while off they're buttons that say what they do (Go live, Record); while on they turn into
+   red status with the timecode, as OBS's own Start/Stop Streaming does. Either way a tap opens the same sheet. */
+.tag{display:flex;align-items:center;gap:5px;padding:6px 9px;border-radius:7px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}
+.tag i{width:7px;height:7px;border-radius:50%;background:#fff;display:none}
+.tag .tic{display:none;line-height:0}.tag .tic svg{width:15px;height:15px}
+.tag.act{background:var(--key);border:1px solid var(--line);color:var(--text)}
+.tag.act .tic{display:inline-flex}
+.tag.on{background:var(--pgm);border:1px solid var(--pgm);color:#fff}.tag.on i{display:block}
+.tag.warn{background:transparent;border:1px solid var(--warn);color:var(--warn)}.tag.warn i{display:block;background:var(--warn)}
+@media (max-width:400px){.tag{padding:6px 7px;gap:4px}header .wrap{gap:6px}}
+@media (max-width:360px){.tag .lw{display:none}}  /* narrow phones: just the dot and the time */
+.icon-btn{padding:8px;border:0;background:transparent;color:var(--dim);display:flex;position:relative}
+.icon-btn:active{background:var(--key)}
+.icon-btn svg{width:22px;height:22px}
+.badge::after{content:"";position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:var(--warn)}
+
+/* OBS closed / not answering (Start OBS: server.py /api/obs/start) */
+.down{display:flex;align-items:center;gap:12px;margin:12px 0 0;padding:12px;border-radius:10px;background:#2a1d0c;border:1px solid #9e6a03}
+.down span{flex:1;display:flex;flex-direction:column;gap:2px}
+.down small{font-size:12px;color:var(--dim)}
+.down button{flex:none;background:var(--text);border-color:var(--text);color:#141518;font-weight:700;padding:10px 14px;display:flex;align-items:center;gap:6px}
+.down button svg{width:18px;height:18px}
+
+/* section labels */
+h2{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);margin:16px 0 8px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px}
+h2 .h{text-transform:none;letter-spacing:0;font-weight:500}
+h2 .bs{display:flex;gap:6px}
+h2 button{white-space:nowrap;font-size:12px;padding:5px 10px;text-transform:none;letter-spacing:0;color:var(--text);display:flex;align-items:center;gap:5px;font-weight:600}
+h2 button svg{width:14px;height:14px}
+h2 button.on{background:var(--sel);border-color:var(--sel);color:#fff}
+.empty{color:var(--dim);font-size:13px;padding:10px 2px}
+.keys>.empty{grid-column:1/-1}
+.note{font-size:12px;color:var(--dim);margin:12px 2px 0}
+
+/* the picture stays pinned under the header while the page scrolls */
+.stick{position:sticky;top:var(--hh);z-index:4;background:var(--bg);margin:0 -14px;padding:12px 14px 10px;box-shadow:0 10px 12px -12px #000}
+.stick .mon{max-height:40vh;max-height:40dvh}
+@media (max-height:500px){.stick{position:static;box-shadow:none}}  /* phone on its side: no room to pin it */
+
+/* monitors */
+.monitors{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
+.monitors.single{grid-template-columns:1fr}
+.mon{position:relative;border-radius:6px;overflow:hidden;background:#000;aspect-ratio:16/9;outline:2px solid var(--line);outline-offset:-2px;margin:0 auto;width:100%}
+.mon img{width:100%;height:100%;object-fit:contain;display:block}
+.mon img:not([src]){visibility:hidden}
+.mon .lab{position:absolute;left:4px;top:4px;font-size:10px;font-weight:700;letter-spacing:.06em;padding:1px 5px;border-radius:3px;color:#fff;background:#000a}
+.mon.pgm{outline-color:var(--pgm)}.mon.pgm .lab{background:var(--pgm)}
+.mon.pvw{outline-color:var(--pvw)}.mon.pvw .lab{background:var(--pvw);color:#06210f}
+.mon .fps{font-size:9px;font-weight:600;padding:1px 4px;border-radius:3px;background:#000a;color:#fffc;font-variant-numeric:tabular-nums}
+.mon>.fps{position:absolute;right:4px;top:4px}
+.mon .fps:empty{display:none}
+.mon .name{position:absolute;left:6px;bottom:3px;right:6px;font-size:11px;font-weight:600;text-shadow:0 1px 3px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.take{display:flex;gap:var(--gap);margin-top:var(--gap)}
+.take #btnTake{flex:1}
+/* Auto switch = Advanced Scene Switcher on/off, left of TAKE: grey when off, blue when OBS may switch by itself */
+#btnAss{flex:none;display:flex;align-items:center;gap:8px;padding:6px 12px;text-align:left;letter-spacing:0;font-weight:500}
+#btnAss svg{width:18px;height:18px;color:var(--dim);flex:none}
+#btnAss span{display:flex;flex-direction:column;line-height:1.2}
+#btnAss small{font-size:11px;color:var(--dim)}#btnAss b{font-size:14px}
+#btnAss.on{background:var(--sel);border-color:var(--sel);color:#fff}#btnAss.on svg,#btnAss.on small{color:#fff}
+.take button{padding:11px 8px;font-weight:700;letter-spacing:.04em}
+#btnTake{background:var(--text);border-color:var(--text);color:#141518;display:flex;align-items:center;justify-content:center;gap:10px}
+#btnTake:active{background:#cfcfd3}
+#btnTake svg{width:18px;height:18px}
+#btnTake small{font-weight:500;letter-spacing:0;opacity:.65;font-size:12px}
+
+/* keys: scenes and presets */
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap)}
+@media (min-width:480px){.keys{grid-template-columns:repeat(4,1fr)}}
+.key{padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:left;position:relative;border-width:2px;touch-action:pan-y;min-width:0}
+.key .th{aspect-ratio:16/9;background:#000 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:20px;font-weight:700;overflow:hidden}
+.key .th img{width:100%;height:100%;object-fit:cover;display:block;-webkit-user-drag:none;pointer-events:none}
+.key .th img:not([src]){visibility:hidden}
+.key .kn{padding:6px 7px 7px;font-size:12px;font-weight:600;line-height:1.2;min-height:2.6em;word-break:break-word}
+.key.pgm{border-color:var(--pgm);background:var(--pgm-dim)}
+.key.pvw{border-color:var(--pvw);background:var(--pvw-dim)}
+.key .tally{position:absolute;right:4px;top:4px;font-size:9px;font-weight:800;letter-spacing:.06em;padding:1px 4px;border-radius:3px}
+.key.pgm .tally{background:var(--pgm);color:#fff}.key.pvw .tally{background:var(--pvw);color:#06210f}
+.key.hit{border-color:var(--sel)}
+.key.all{border-style:dashed;background:transparent}
+.key[data-scene]{-webkit-touch-callout:none}  /* hold opens the projector sheet, not the phone's own menu */
+.key.holding{border-color:var(--sel)}
+/* projector sheet: one row per screen of the OBS PC */
+.sheet .list{margin-bottom:4px}
+.prow .scr{width:46px;height:30px;flex:none;border:2px solid var(--line);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--dim)}
+.prow .scr svg{width:18px;height:18px}
+.prow .tagm{font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--warn);margin-left:6px}
+.key.all .th{background:transparent}
+
+/* camera tab */
+.chips{display:flex;gap:8px;overflow-x:auto;padding-top:12px;scrollbar-width:none;--fl:0px;--fr:0px;
+  /* fade an edge while more cameras are hidden past it (see camFade), so the row reads as scrollable */
+  -webkit-mask-image:linear-gradient(to right,transparent,#000 var(--fl),#000 calc(100% - var(--fr)),transparent);
+          mask-image:linear-gradient(to right,transparent,#000 var(--fl),#000 calc(100% - var(--fr)),transparent)}
+.chips::-webkit-scrollbar{display:none}
+#cams{position:relative}
+#camList{display:flex;gap:8px}
+.chip{flex:none;display:flex;align-items:center;gap:7px;padding:9px 14px;border-radius:999px;font-weight:600;font-size:14px;position:relative;z-index:1}
+.chip .dot{width:7px;height:7px;border-radius:50%;background:var(--pgm)}.chip .dot.ok{background:var(--pvw)}
+.chip.sel{background:transparent;border-color:transparent}
+.chip .air{font-size:9px;font-weight:800;letter-spacing:.06em;padding:1px 4px;border-radius:3px;background:var(--pgm);color:#fff}
+/* the chips row doubles as the page indicator for the swipeable picture: a highlight slides to the camera shown */
+/* White pill over the chips. It carries its own copy of the chip row in dark text (.indtext), shifted back by the
+   pill's own offset and clipped to it, so a name is dark exactly where the pill covers it, even mid-slide. */
+#cams .ind{position:absolute;left:0;top:0;z-index:2;border-radius:999px;background:var(--text);pointer-events:none;overflow:hidden;will-change:transform,width;
+  transition:transform .38s cubic-bezier(.22,.9,.28,1),width .38s cubic-bezier(.22,.9,.28,1)}
+#cams .indtext{position:absolute;display:flex;gap:8px;will-change:transform;transition:transform .38s cubic-bezier(.22,.9,.28,1)}
+#cams .indtext .chip{background:transparent;border-color:transparent;color:#141518}
+#cams .ind.drag,#cams .ind.drag .indtext{transition:none}  /* following a finger on the picture */
+#tabCam .stick{overflow:hidden}
+.camview{position:relative}
+#camMon{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;will-change:transform}
+#camMon img{-webkit-user-drag:none;pointer-events:none}
+.mon .tr{position:absolute;right:4px;top:4px;display:flex;gap:4px;align-items:center}
+.onair{display:none;font-size:10px;font-weight:800;letter-spacing:.06em;padding:1px 6px;border-radius:3px;background:var(--pgm);color:#fff;align-items:center;gap:4px}
+.onair::before{content:"";width:6px;height:6px;border-radius:50%;background:#fff}
+.onair.show{display:flex}
+.peek{position:absolute;top:50%;transform:translateY(-50%);font-weight:700;font-size:15px;opacity:0;pointer-events:none;white-space:nowrap}
+.peek.r{right:50px}.peek.l{left:50px}  /* clear of the side arrows (they reach 40 px in) */
+/* an arrow each side (also tappable); faded after a few seconds untouched */
+.camnav{position:absolute;top:18%;bottom:18%;width:48px;z-index:2;padding:0;border:0;border-radius:0;background:none;color:#fff;opacity:.9;
+  display:flex;align-items:center;justify-content:center;transition:opacity .6s,transform .15s}
+.camnav:active{background:none;opacity:1;transform:scale(.85);transition:none}
+.camnav.l{left:-6px}.camnav.r{right:-6px}
+.camnav svg{width:26px;height:26px;filter:drop-shadow(0 0 2px #000a) drop-shadow(0 1px 1px #0008)}
+.camview.idle .camnav{opacity:.28}
+/* Move | Presets: one panel, two faces of equal standing */
+.pseg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:12px;background:var(--panel)}
+.pseg button{border:0;border-radius:0;background:transparent;padding:10px 4px;font-weight:600;font-size:14px;color:var(--dim);display:flex;align-items:center;justify-content:center;gap:7px}
+.pseg button svg{width:18px;height:18px}
+.pseg button+button{border-left:1px solid var(--line)}
+.pseg button.sel{background:var(--key-hi);color:var(--text)}
+.face{margin-top:10px;min-height:236px}
+.face h2{margin-top:0}
+.ctl{display:grid;grid-template-columns:1fr 80px;gap:var(--gap);align-items:stretch}
+.dpad{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:6px;aspect-ratio:1;max-width:260px;width:100%;margin:0 auto;align-self:center}
+.dpad button,.side button,#focusRow button{touch-action:none}  /* the finger belongs to the button: no scroll can cancel a move (see holdButton) */
+.dpad button{padding:0;display:flex;align-items:center;justify-content:center;border-radius:10px}
+.dpad button svg{width:28px;height:28px;transform:rotate(var(--r))}
+.dpad button.diag{background:var(--panel);color:var(--dim)}
+.dpad button.diag svg{width:22px;height:22px}
+.dpad button.held,.side button.held,#focusRow button.held{background:var(--sel);border-color:var(--sel);color:#fff}
+.dpad .mid svg{width:18px;height:18px;transform:none}
+.pad{position:relative;aspect-ratio:1;max-width:260px;width:100%;align-self:center;margin:0 auto;border-radius:50%;background:radial-gradient(circle,var(--key) 0 30%,var(--panel) 31% 100%);border:1px solid var(--line);touch-action:none}
+.pad::before,.pad::after{content:"";position:absolute;background:var(--line)}
+.pad::before{left:50%;top:10%;bottom:10%;width:1px}
+.pad::after{top:50%;left:10%;right:10%;height:1px}
+.knob{position:absolute;left:50%;top:50%;width:30%;height:30%;margin:-15% 0 0 -15%;border-radius:50%;background:var(--sel);box-shadow:0 4px 14px #0008;transition:transform .12s;pointer-events:none;z-index:1}
+.pad.active .knob{transition:none}
+.side{display:flex;flex-direction:column;gap:var(--gap)}
+.side button{flex:1;padding:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--dim)}
+.side button svg{width:24px;height:24px;color:var(--text)}
+.side button.held svg{color:#fff}.side button.held{color:#fff}
+#focusRow{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:var(--gap);margin-top:12px}
+#focusRow button{padding:10px 6px;font-weight:600;font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+#focusRow button svg{width:16px;height:16px;flex:none}
+#btnAF.on{border-color:var(--sel);color:var(--sel-text)}
+.speed{display:flex;align-items:center;gap:10px;margin-top:var(--gap);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:ew-resize}
+.speed input{flex:1;accent-color:var(--sel);pointer-events:none}  /* driven by the row's own drag handler */
+.speed span{min-width:42px;text-align:right;font-variant-numeric:tabular-nums;color:var(--dim);font-size:13px}
+.speed .spl{display:flex;align-items:center;gap:7px;text-align:left;min-width:0;color:var(--text);font-weight:600}
+.speed .spl svg{width:18px;height:18px;color:var(--dim)}
+
+/* audio */
+.arow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:var(--gap);align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.arow:last-child{border-bottom:0}
+.ainfo{min-width:0;display:flex;flex-direction:column;gap:6px}
+.atop{display:flex;align-items:baseline;gap:8px}
+.arow .n{flex:1;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arow .db{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;min-width:48px;text-align:right}
+.meter{display:flex;flex-direction:column;gap:2px}
+/* -60..0 dB, OBS colours: green to -20 dB, yellow to -9 dB, red above */
+.mbar{position:relative;height:5px;border-radius:3px;overflow:hidden;background:linear-gradient(to right,#2fbf57 0 66.7%,#e2b33c 66.7% 85%,#e5372f 85%)}
+.mbar .cv{position:absolute;inset:0;background:#0c0d10;transform-origin:right;transform:scaleX(1)}
+.mbar .hd{position:absolute;top:0;bottom:0;width:2px;margin-left:-2px;left:0;background:#fff;opacity:0}
+.meter.muted .mbar{filter:grayscale(1);opacity:.45}
+.meter.idle .mbar{opacity:.35}
+.mute{width:80px;padding:9px 6px;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px}
+.mute svg{width:16px;height:16px;flex:none}
+.mute.muted{background:var(--warn);border-color:var(--warn);color:#2a1a02}
+.amon{width:42px;height:38px;padding:0;display:flex;align-items:center;justify-content:center;color:var(--dim)}
+.amon svg{width:18px;height:18px}
+.amon.on{background:var(--sel-dim);border-color:var(--sel);color:var(--sel-text)}
+/* Listen: the Audio tab's main control, one bar for both states. Off: "Listen on this phone" and what it will play.
+   On: filled blue with a stop key and a pulsing ring, "Stop listening". */
+.listen{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:10px 14px 10px 10px;min-height:60px;border-radius:12px;text-align:left;letter-spacing:0}
+.listen .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.listen b{font-size:16px}.listen small{font-size:12px;color:var(--dim);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.listen .lic{flex:none;width:40px;height:40px;border-radius:50%;background:var(--key-hi);display:flex;align-items:center;justify-content:center;position:relative}
+.listen .lic svg{width:20px;height:20px}
+.listen.on{background:var(--sel);border-color:var(--sel);color:#fff}.listen.on small{color:#dbe6ff}
+.listen.on .lic{background:#fff;color:var(--sel)}
+.listen.on .lic::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid #fff;opacity:.6;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.3}}
+
+/* buttons tab: OBS's dock buttons (Advanced Scene Switcher macros). Actions, not sources: big text keys, no
+   pictures, so they never get mistaken for scenes. Feedback shows on the key itself (running, then done). */
+.dkeys{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--gap)}
+@media (min-width:480px){.dkeys{grid-template-columns:repeat(3,1fr)}}
+.dkey{min-height:76px;padding:10px 12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:6px;text-align:left;font-weight:700;font-size:14px;line-height:1.2;word-break:break-word;border-width:2px;position:relative;overflow:hidden}
+.dkey .ds{font-size:11px;font-weight:600;color:var(--dim);display:flex;align-items:center;gap:5px;min-height:14px}
+.dkey .ds svg{width:13px;height:13px}
+.dkey.run{border-color:var(--sel);background:var(--sel-dim)}
+.dkey.run .ds{color:var(--sel-text)}
+.dkey.run::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:40%;background:var(--sel);animation:dkrun .9s ease-in-out infinite}
+@keyframes dkrun{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+.dkey.ok{border-color:var(--pvw)}.dkey.ok .ds{color:var(--pvw)}
+.dkey.paused{border-style:dashed}.dkey.paused .ds{color:var(--warn)}
+.dgroup+.dgroup{margin-top:4px}
+.dkey.all{border-style:dashed;background:transparent;color:var(--dim)}
+/* rows on the Buttons list page */
+.dico{width:40px;height:40px;flex:none;border-radius:8px;background:var(--key);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--dim)}
+.dico svg{width:18px;height:18px}
+.srow.run .dico{border-color:var(--sel);color:var(--sel-text)}.srow.run .suse small{color:var(--sel-text)}
+.srow.ok .dico{border-color:var(--pvw);color:var(--pvw)}.srow.ok .suse small{color:var(--pvw)}
+.srow .suse small.pz{color:var(--warn)}
+
+/* bottom tabs */
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--panel);border-top:1px solid var(--line);padding-bottom:var(--safe-b)}
+nav .wrap{display:grid;grid-template-columns:repeat(var(--tabs,3),1fr);height:60px;padding:0}
+nav button{background:none;border:none;border-radius:0;color:var(--dim);font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px}
+nav button:active{background:none}
+nav button svg{width:22px;height:22px}
+nav button.sel{color:var(--text)}nav button.sel svg{color:var(--sel)}
+.tab{display:none}.tab.sel{display:block}
+
+/* sheets */
+.scrim{position:fixed;inset:0;background:#000a;z-index:40;display:none;align-items:flex-end;justify-content:center}
+.scrim.show{display:flex}
+.sheet{width:100%;max-width:560px;background:var(--panel);border-radius:16px 16px 0 0;border:1px solid var(--line);padding:18px 16px calc(18px + var(--safe-b));
+  max-height:calc(100vh - 24px - var(--safe-t));max-height:calc(100dvh - 24px - var(--safe-t));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.sheet h3{margin:0 0 4px;font-size:17px}
+.sheet p{margin:0 0 14px;color:var(--dim);font-size:14px;white-space:pre-line}
+.sheet .btns{position:sticky;bottom:calc(-18px - var(--safe-b));margin:0 -16px;padding:12px 16px;background:var(--panel);border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
+.sheet .btns.one{grid-template-columns:1fr}
+.sheet .btns button{font-weight:600}
+.sheet .danger{background:var(--pgm);border-color:var(--pgm);color:#fff;font-weight:700}
+.sheet .primary{background:var(--text);border-color:var(--text);color:#141518;font-weight:700}
+/* stream and recording sheet */
+.out{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.oname{display:flex;align-items:center;gap:10px;min-width:0}
+.oname>svg{width:20px;height:20px;flex:none;color:var(--dim)}
+.oname b{display:block;font-size:15px}.oname span{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.oname .live{color:var(--pgm);font-weight:600}.oname .warn{color:var(--warn);font-weight:600}
+.hold{position:relative;overflow:hidden;width:136px;padding:12px 8px;font-weight:700;font-size:13px;touch-action:none}
+.hold .fill{position:absolute;inset:0;background:var(--pgm);transform-origin:left;transform:scaleX(0)}
+.hold span{position:relative}
+.hold.go{background:var(--text);color:#141518;border-color:var(--text)}
+.ostats{font-size:12px;color:var(--dim);margin:4px 0 0;font-variant-numeric:tabular-nums}
+/* form fields (YouTube sheet, connection page) */
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.field label{font-size:12px;color:var(--dim)}
+.field input,.field textarea,.field select{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:11px}
+.field textarea{resize:vertical;min-height:72px}
+.ytrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ytrow .field{min-width:0}.ytrow select{width:100%}
+.tog{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+.tog>span{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.tog small{font-size:12px;color:var(--dim)}
+.sw{appearance:none;-webkit-appearance:none;flex:none;width:44px;height:26px;border-radius:999px;background:var(--key);border:1px solid var(--line);position:relative;cursor:pointer;transition:background .15s;margin:0}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#c9cbd1;transition:transform .15s}
+.sw:checked{background:var(--sel);border-color:var(--sel)}
+.sw:checked::after{transform:translateX(18px);background:#fff}
+.toast{position:fixed;left:50%;bottom:calc(76px + var(--safe-b));transform:translateX(-50%);background:#33353c;color:var(--text);padding:10px 16px;border-radius:10px;z-index:60;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.show{opacity:1}
+.toast.err{background:#5c1a1d}
+
+/* ⋮ menu */
+.menu{position:fixed;top:calc(var(--hh) + var(--safe-t) - 4px);right:max(8px,calc((100vw - 560px)/2 + 8px));width:270px;max-width:calc(100vw - 16px);background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 34px #000b;z-index:30;overflow:hidden}
+/* stats block: three figures, then any warnings as label/value rows inside the same block (one divider below it) */
+.mstatsw{border-bottom:1px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.mstats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;font-variant-numeric:tabular-nums}
+.mstats b{display:block;font-size:15px}.mstats span{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.mstats-x{display:flex;flex-direction:column;gap:3px;padding-top:8px;border-top:1px solid var(--line)}
+.mstats-x div{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--dim)}
+.mstats-x b{font-weight:600;color:var(--warn);font-variant-numeric:tabular-nums}
+.mi{display:flex;align-items:center;gap:10px;width:100%;padding:12px;background:transparent;border:0;border-radius:0;text-align:left;font-size:14px;cursor:pointer;position:relative}
+.mi:active{background:var(--key)}
+.mi+.mi{border-top:1px solid var(--line)}
+.mi>svg{width:18px;height:18px;color:var(--dim);flex:none}
+.mi .grow{flex:1;min-width:0}.mi small{display:block;font-size:11px;color:var(--dim)}
+.mi .bdot{width:8px;height:8px;border-radius:50%;background:var(--warn)}
+
+/* full-screen pages: settings, connection, scenes */
+.page{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .22s ease;visibility:hidden;padding-top:var(--safe-t)}
+.page.show{transform:none;visibility:visible}
+#pg2{z-index:21}
+.ph{flex:none;border-bottom:1px solid var(--line)}
+.ph .wrap{display:flex;align-items:center;gap:6px;height:var(--hh);padding-left:6px}
+.ph h3{margin:0;font-size:17px;font-weight:600;flex:1}
+.ph .back{background:transparent;border:0;padding:8px;color:var(--text);display:flex}
+.ph .back svg{width:22px;height:22px}
+.ph .act{font-size:13px;padding:6px 10px}
+.pbody{flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.pbody .wrap{padding-bottom:calc(28px + var(--safe-b))}
+.sl{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);margin:20px 4px 7px;display:flex;align-items:center;gap:6px}
+.sl svg{width:14px;height:14px;flex:none}
+.sl .who{text-transform:none;letter-spacing:0;font-weight:600;font-size:10px;padding:1px 6px;border-radius:4px;border:1px solid var(--line)}
+.list{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.list>*+*{border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:10px 12px;background:transparent;border:0;border-radius:0;text-align:left;font-size:15px;cursor:pointer}
+.row:active{background:var(--key)}
+.row .grow{flex:1;min-width:0}.row small{display:block;font-size:12px;color:var(--dim);margin-top:2px}
+.row .v{color:var(--dim);font-size:14px;white-space:nowrap}
+.row.nav::after{content:"";width:7px;height:7px;border:solid var(--dim);border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 4px 0 2px;flex:none}
+.row .cdot{width:8px;height:8px;border-radius:50%;background:var(--pvw);flex:none}.row .cdot.off{background:var(--pgm)}
+div.row{cursor:default}div.row:active{background:transparent}
+.rowx{padding:12px}
+.rowx>b{font-weight:500;font-size:15px}
+.seg{display:grid;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:8px}
+.seg button{border:0;border-radius:0;background:transparent;padding:10px 4px;font-size:13px;font-weight:600;color:var(--dim)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.sel{background:var(--key-hi);color:var(--text)}
+.foot{font-size:12px;color:var(--dim);margin:7px 4px 0;line-height:1.4}
+.updc{display:flex;align-items:center;gap:10px;margin-top:14px;padding:12px;background:var(--panel);border:1px solid var(--warn);border-radius:10px;font-size:13px}
+.updc div{flex:1;min-width:0}.updc b{display:block;font-size:15px}.updc span{color:var(--dim)}
+.updc button{padding:9px 14px;font-weight:700;background:var(--text);color:#141518;border-color:var(--text);flex:none}
+.flist{padding:12px 12px 0}
+.qr{display:flex;gap:12px;align-items:center;padding:12px}
+.qr>svg{width:44px;height:44px;flex:none;color:var(--dim)}
+.qr p{margin:0;font-size:13px;color:var(--dim)}.qr b{color:var(--text);display:block;font-size:15px;margin-bottom:2px}
+.wide{width:100%;margin-top:12px;padding:13px;font-weight:700;background:var(--text);color:#141518;border-color:var(--text)}
+details.hand{margin-top:14px}
+details.hand summary{cursor:pointer;font-size:14px;color:var(--dim);padding:6px 4px;list-style:none}
+details.hand summary::-webkit-details-marker{display:none}
+details.hand summary::before{content:"▸ "}details.hand[open] summary::before{content:"▾ "}
+.find{font:inherit;width:100%;margin:12px 0 10px;padding:11px 12px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.srow{display:flex;align-items:center}
+.suse{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:8px 10px;background:transparent;border:0;border-radius:0;text-align:left;font-size:15px;font-weight:500}
+.suse small{display:block;font-size:11px;font-weight:600}
+.srow.pgm .suse small{color:var(--pgm)}.srow.pvw .suse small{color:var(--pvw)}
+.sth{width:64px;flex:none;aspect-ratio:16/9;border-radius:4px;overflow:hidden;background:#000;outline:2px solid transparent;outline-offset:-2px}
+.sth img{width:100%;height:100%;object-fit:cover;display:block}
+.sth img:not([src]){visibility:hidden}
+.srow.pgm .sth{outline-color:var(--pgm)}.srow.pvw .sth{outline-color:var(--pvw)}
+.star{width:48px;height:48px;flex:none;display:flex;align-items:center;justify-content:center;background:transparent;border:0;color:var(--dim);padding:0}
+.star svg{width:20px;height:20px}.star.on{color:var(--warn)}
+@media (prefers-reduced-motion:reduce){.page,.chip,#cams .ind{transition:none}.listen.on .lic::after,.dkey.run::after{animation:none}}
