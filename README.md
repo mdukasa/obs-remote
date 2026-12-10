@@ -3,9 +3,9 @@
 Control OBS Studio and your PTZ cameras from a phone, tablet or computer on the same Wi-Fi. No app store, no account: it's a web page you add to your home screen.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/mdukasa/obs-remote-assets/main/screenshots/live.png" width="270" alt="Switcher: preview and program pictures, TAKE, scene keys with thumbnails, Go live and Record">
+  <img src="https://raw.githubusercontent.com/mdukasa/obs-remote-assets/main/screenshots/live.png?v=1.17" width="270" alt="Switcher: preview and program pictures, TAKE, scene keys with thumbnails, Go live and Record">
   &nbsp;&nbsp;
-  <img src="https://raw.githubusercontent.com/mdukasa/obs-remote-assets/main/screenshots/camera.png" width="270" alt="Camera: camera picture, Move and Presets, direction buttons, zoom, focus and speed">
+  <img src="https://raw.githubusercontent.com/mdukasa/obs-remote-assets/main/screenshots/camera.png?v=1.17" width="270" alt="Camera: camera picture, Move and Presets, direction buttons, zoom, focus and speed">
 </p>
 
 - **Switcher:** preview and program pictures, **TAKE**, and your scenes as keys with small pictures. Red always means on air, green means preview. If OBS has [Advanced Scene Switcher](https://github.com/WarmUpTill/SceneSwitcher), **Auto switch** (left of TAKE) turns it on and off. It's blue while on, when OBS may change scenes by itself.
