@@ -87,9 +87,18 @@ class SmokeTests(unittest.TestCase):
     def sent(self, request_type):
         return [m["d"] for m in self.page.evaluate("window.__sent") if m["t"] == request_type]
 
+    def wait_js(self, fn, arg=None, timeout=5000):
+        """Wait until the page function returns true (instead of wait_for_function: see wait_sent)."""
+        for _ in range(timeout // 50):
+            if self.page.evaluate(fn, arg):
+                return
+            self.page.wait_for_timeout(50)
+        self.fail("timed out waiting for " + fn)
+
     def wait_sent(self, request_type, pred=lambda d: True):
-        self.page.wait_for_function(
-            "([t]) => window.__sent.some(m => m.t === t)", arg=[request_type], timeout=5000)
+        # polled from Python, not wait_for_function: older Playwright (the Python 3.8 CI job) polls that by
+        # evaluating a string, which the app's Content-Security-Policy (no 'unsafe-eval') blocks
+        self.wait_js("([t]) => window.__sent.some(m => m.t === t)", [request_type])
         hits = [d for d in self.sent(request_type) if pred(d)]
         self.assertTrue(hits, "%s wasn't sent as expected: %s" % (request_type, self.sent(request_type)))
         return hits
@@ -152,7 +161,7 @@ class SmokeTests(unittest.TestCase):
         btn.dispatch_event("pointerdown", {"pointerId": 1, "isPrimary": True, "button": 0, "buttons": 1})
         self.wait_sent("CallVendorRequest", lambda d: d.get("requestType") == "ptz_move")
         btn.dispatch_event("pointerup", {"pointerId": 1, "isPrimary": True, "button": 0})
-        self.page.wait_for_function("window.__sent.some(m => m.d.requestType === 'ptz_stop')", timeout=5000)
+        self.wait_js("() => window.__sent.some(m => m.d.requestType === 'ptz_stop')")
 
     def test_audio_rows_and_listen_key(self):
         self.tab("tabAudio")
@@ -235,7 +244,7 @@ class DesktopTests(TabletTests):
         self.page.keyboard.down("ArrowLeft")
         self.wait_sent("CallVendorRequest", lambda d: d.get("requestType") == "ptz_move" and d["requestData"]["pan"] < 0)
         self.page.keyboard.up("ArrowLeft")
-        self.page.wait_for_function("window.__sent.some(m => m.d.requestType === 'ptz_stop')", timeout=5000)
+        self.wait_js("() => window.__sent.some(m => m.d.requestType === 'ptz_stop')")
 
     def test_keyboard_shortcuts_can_be_turned_off(self):
         self.page.evaluate("S.keys = false")
