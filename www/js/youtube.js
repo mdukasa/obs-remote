@@ -80,8 +80,9 @@ function renderAss(){
 // (a collection saved before the plugin was removed can still list its macros).
 function showDockTab(){
   const has=S.dock.length>0&&S.ass!==null,nav=$("navButtons");if(nav.hidden===!has)return;
-  nav.hidden=!has;document.querySelector("nav .wrap").style.setProperty("--tabs",has?4:3);
-  if(!has&&S.tab==="tabButtons")document.querySelector('nav [data-tab="tabLive"]').click()}
+  nav.hidden=$("railButtons").hidden=!has;document.querySelector("nav .wrap").style.setProperty("--tabs",has?4:3);
+  if(!has&&S.tab==="tabButtons")S.tab="tabLive";
+  applyTabs()}
 // the row under the monitors: TAKE in Studio Mode, Auto switch when OBS has the plugin; gone when neither
 function layoutTake(){$("takeRow").hidden=$("btnTake").hidden&&$("btnAss").hidden}
 async function loadAss(){

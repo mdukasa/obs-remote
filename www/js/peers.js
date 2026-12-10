@@ -23,7 +23,7 @@ async function hello(away){
   try{
     const r=await fetch("/api/hello",{method:"POST",keepalive:!!away,cache:"no-store",
       headers:{"X-OBS-Remote":"1","X-OBS-Remote-Key":await authKey(),"Content-Type":"application/json"},
-      body:JSON.stringify({id:S.peerId,name:phoneName(),tab:S.tab,away:!!away})});
+      body:JSON.stringify({id:S.peerId,name:phoneName(),tab:curTab(),away:!!away})});
     if(r.status===404){helloOff=true;return}  // an older server on the PC
     if(!r.ok||away)return;
     const others=(await r.json()).others||[];
@@ -39,7 +39,7 @@ function renderPeers(){const n=S.peers?.length||0,b=$("btnPeers");
 const ago=s=>s<60?"just now":s<3600?`${Math.floor(s/60)} min`:`${Math.floor(s/3600)} h ${Math.floor(s/60)%60} min`;
 function peerRows(){
   if(!S.peers?.length)return`<div class="row"><span class="grow">No one else right now</span></div>`;
-  return S.peers.map(p=>`<div class="row">${ICON.phone}<span class="grow">${esc(p.name)}<small>${p.tab?`On ${TAB_NAME[p.tab]}`:"Open"}${p.tab===S.tab?" (same as you)":""} · ${p.since<60?"opened just now":"open "+ago(p.since)}${p.tailscale?" · over Tailscale":""}</small></span></div>`).join("")}
+  return S.peers.map(p=>`<div class="row">${ICON.phone}<span class="grow">${esc(p.name)}<small>${p.tab?`On ${TAB_NAME[p.tab]}`:"Open"}${shown(p.tab)?" (same as you)":""} · ${p.since<60?"opened just now":"open "+ago(p.since)}${p.tailscale?" · over Tailscale":""}</small></span></div>`).join("")}
 function openPeers(){buzz();
   sheet(`<h3>Also using OBS Remote</h3><p>Everyone controls the same OBS, so agree who switches scenes.</p>
     <div class="list" id="peerList">${peerRows()}</div>

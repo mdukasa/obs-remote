@@ -1,18 +1,49 @@
 // OBS Remote: tabs, the ⋮ menu, full-screen pages (settings, connection, about) and self-update.
 // One of the app's scripts, loaded in order by index.html; they share one global scope (see docs/HOW-IT-WORKS.md).
 "use strict";
-/* ---------- tabs ---------- */
+/* ---------- tabs ----------
+   Which tabs are on screen comes from shown() (ui.js): one on a phone; on a tablet or computer the Switcher plus
+   the rail's tab, and on a desktop-sized screen the Audio mixer too. applyTabs() shows those and freshens each
+   one as it comes into view. */
+const TABS=["tabLive","tabCam","tabAudio","tabButtons"];
+let onScreen=new Set(["tabLive"]);
+function tabShown(t){
+  if(t==="tabCam"&&obs.ready)loadDevices().catch(fail);
+  if(t==="tabCam")requestAnimationFrame(()=>{camInd();camFade();camNudge();camWake()});
+  if(t==="tabLive")loadSceneThumbs();
+  if(t==="tabAudio"&&obs.ready)loadMixerHidden().then(renderAudio);
+  if(t==="tabButtons"&&obs.ready)loadDock()}
+function applyTabs(){
+  // desktop: the mixer sits under the scenes; otherwise it's a tab in the rail (on a phone the rail is invisible)
+  const slot=DESK.matches?$("mixSlot"):$("rail");if($("tabAudio").parentNode!==slot)slot.appendChild($("tabAudio"));
+  $("railAudio").hidden=DESK.matches;
+  const now=new Set(TABS.filter(shown)),rt=railTab();
+  TABS.forEach(t=>$(t).classList.toggle("sel",now.has(t)));
+  document.querySelectorAll("nav [data-tab]").forEach(x=>x.classList.toggle("sel",x.dataset.tab===S.tab));placeNavInd();
+  const rb=[...document.querySelectorAll("#railNav [data-rail]")];
+  rb.forEach(x=>{const on=x.dataset.rail===rt;x.classList.toggle("sel",on);x.setAttribute("aria-selected",on)});
+  $("railNav").hidden=rb.filter(x=>!x.hidden).length<2;  // just Camera: no tabs to pick from
+  if(onScreen.has("tabCam")&&!now.has("tabCam"))stopMove();
+  for(const t of now)if(!onScreen.has(t))tabShown(t);
+  onScreen=now}
+// phone tab bar: one blue capsule that slides to the chosen tab, with the camera chips' motion (app.css .navind).
+// It jumps without sliding the first time, after the bar was hidden, and when the window changes size.
+function placeNavInd(jump){const ind=$("navInd"),b=document.querySelector("nav [data-tab].sel");
+  if(!b||!b.offsetWidth){ind.style.opacity="0";return}
+  ind.classList.toggle("jump",!!jump||ind.style.opacity!=="1");
+  ind.style.width=b.offsetWidth+"px";ind.style.transform=`translateX(${b.offsetLeft}px)`;ind.style.opacity="1"}
+addEventListener("resize",()=>placeNavInd(true));
 document.querySelectorAll("nav [data-tab]").forEach(b=>b.onclick=()=>{
-  stopMove();S.tab=b.dataset.tab;closeMenu();
-  document.querySelectorAll("nav [data-tab]").forEach(x=>x.classList.toggle("sel",x===b));
-  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("sel",t.id===S.tab));
-  if(S.tab==="tabCam"&&obs.ready)loadDevices().catch(fail);
-  if(S.tab==="tabCam")requestAnimationFrame(()=>{camInd();camFade();camNudge();camWake()});
-  if(S.tab==="tabLive")loadSceneThumbs();
-  if(S.tab==="tabAudio"&&obs.ready)loadMixerHidden().then(renderAudio);
-  if(S.tab==="tabButtons"&&obs.ready)loadDock();
+  stopMove();S.tab=b.dataset.tab;closeMenu();applyTabs();
   hello();  // other phones see which tab this one is on
   window.scrollTo(0,0)});
+document.querySelectorAll("#railNav [data-rail]").forEach(b=>b.onclick=()=>{
+  if(b.dataset.rail===railTab())return;
+  buzz();stopMove();S.rail=b.dataset.rail;store.set("rail",S.rail);closeMenu();applyTabs();hello();$("rail").scrollTop=0});
+// a tablet turned round, or a computer's window resized past a breakpoint
+WIDE.addEventListener("change",()=>{closeMenu();applyTabs();hello()});
+DESK.addEventListener("change",()=>{closeMenu();applyTabs();hello()});
+applyTabs();
 
 /* ---------- ⋮ menu: stats, refresh camera, settings ---------- */
 function renderMenuStats(){const el=$("mStats");if(!el)return;const p=statsParts();
@@ -21,7 +52,7 @@ function renderMenuStats(){const el=$("mStats");if(!el)return;const p=statsParts
 function renderMenu(){
   const m=$("menu"),d=curDev(),upd=!!(S.upd?.update&&!S.upd.blocked);
   m.innerHTML=(obs.ready?`<div class="mstatsw"><div class="mstats" id="mStats"></div><div class="mstats-x" id="mStatsX" hidden></div></div>`:"")
-    +(obs.ready&&S.tab==="tabCam"&&d?`<button class="mi" id="mRefresh">${ICON.refresh}<span class="grow">Refresh camera<small>Reconnect ${esc(nameOf(d))}'s picture and control</small></span></button>`:"")
+    +(obs.ready&&shown("tabCam")&&d?`<button class="mi" id="mRefresh">${ICON.refresh}<span class="grow">Refresh camera<small>Reconnect ${esc(nameOf(d))}'s picture and control</small></span></button>`:"")
     +`<button class="mi" id="mSettings">${ICON.sliders}<span class="grow">Settings</span>${upd?'<span class="bdot"></span>':""}</button>`;
   renderMenuStats();
   if($("mRefresh"))$("mRefresh").onclick=()=>{closeMenu();refreshCamera()};
@@ -46,26 +77,31 @@ function renderPageIfOpen(){if(pageState.pg1==="settings")openSettings();if(page
 // Escape / the phone's back gesture on a page closes it
 addEventListener("keydown",e=>{if(e.key!=="Escape")return;if(!$("menu").hidden)return closeMenu();
   if($("scrim").classList.contains("show")&&!$("scrim").dataset.lock)return $("scrim").classList.remove("show");
-  if(pageState.pg2&&!(forced&&pageState.pg2==="connection"))return closePage("pg2");if(pageState.pg1&&!forced)closePage("pg1")});
+  closeTopPage()});
+function closeTopPage(){if(pageState.pg2&&!(forced&&pageState.pg2==="connection"))return closePage("pg2");if(pageState.pg1&&!forced)closePage("pg1")}
+$("pscrim").onclick=closeTopPage;  // tablet or computer: a click beside the window
 
 /* Settings: who a change affects decides where it sits. Changes apply at once; only Connect has a button. */
 const QNOTE={smooth:"25 fps. About 5 Mbit/s of Wi-Fi while a picture is on screen.",balanced:"10 fps. Fine on most Wi-Fi.",saver:"2 fps. Use this on mobile data."};
 const segH=(key,opts)=>`<div class="seg" data-set="${key}" style="grid-template-columns:repeat(${opts.length},1fr)">${opts.map(([v,t])=>`<button data-v="${v}" class="${S[key]===v?"sel":""}">${t}</button>`).join("")}</div>`;
 function openSettings(){
   const u=S.upd,upd=u?.update&&!u.blocked;
-  page("pg1","settings","Settings",`
+  const dev=WIDE.matches?(FINE.matches?"This computer":"This tablet"):"This phone";
+  page("pg1","settings","Settings",`<div class="cols"><div class="col">
     ${upd?`<div class="updc"><div><b>Version ${esc(u.latest)} is ready</b><span>You have ${esc(u.version)}. OBS keeps running while it updates.</span></div><button id="sUpdate">Update</button></div>`:""}
     <div class="sl">${ICON.wifi}Connection</div>
     <div class="list"><button class="row nav" id="sConn"><span class="cdot${obs.ready?"":" off"}"></span><span class="grow">${obs.ready?`Connected to ${esc(SECURE?location.hostname.split(".")[0]:cfg.host)}`:S.conn==="wait"?"Connecting…":"Not connected"}<small>${obs.ready?esc(S.collection||"OBS")+" · "+viaText():"Tap to check the PC's address and password"}</small></span></button></div>
-    <div class="sl">${ICON.phone}This phone</div>
+    <div class="sl">${ICON[WIDE.matches&&FINE.matches?"monitor":"phone"]}${dev}</div>
     <div class="list">
-      <label class="row"><span class="grow">Name<small>What other phones using OBS Remote see</small></span><input class="nm" id="sName" maxlength="30" autocomplete="off" placeholder="${esc(guessedName)}" value="${esc(S.phoneName)}"></label>
+      <label class="row"><span class="grow">Name<small>What others using OBS Remote see</small></span><input class="nm" id="sName" maxlength="30" autocomplete="off" placeholder="${esc(guessedName)}" value="${esc(S.phoneName)}"></label>
       <div class="rowx"><b>Picture</b>${segH("quality",[["smooth","Smooth"],["balanced","Balanced"],["saver","Data saver"]])}</div>
       <div class="rowx"><b>Camera controls</b>${segH("ctrl",[["buttons","Buttons"],["joystick","Joystick"]])}</div>
       <label class="row"><span class="grow">Keep the screen on<small>${canWake()?"While OBS Remote is open on screen":"Needs the PC's secure (https) address: see Tailscale in OBS Remote's window on the PC"}</small></span><input type="checkbox" class="sw" id="sAwake"${S.awake&&canWake()?" checked":""}${canWake()?"":" disabled"}></label>
+      <label class="row"><span class="grow">Keyboard shortcuts<small>Space = TAKE, 1–9 = scenes, arrows and + − move the camera. Press ? for the list</small></span><input type="checkbox" class="sw" id="sKeys"${S.keys?" checked":""}></label>
     </div>
     <div class="foot" id="qNote">${QNOTE[S.quality]||""}</div>
-    ${obs.ready?`<div class="sl">${ICON.monitor}OBS <span class="who">Changes it for every phone</span></div>
+    </div><div class="col">
+    ${obs.ready?`<div class="sl">${ICON.monitor}OBS <span class="who">Changes it for everyone</span></div>
     <div class="list">
       <label class="row"><span class="grow">Studio Mode<small>${S.studio?"Preview a scene first, then TAKE it":"Off: tapping a scene puts it straight on air"}</small></span><input type="checkbox" class="sw" id="sStudio"${S.studio?" checked":""}></label>
       <label class="row" id="sFixRow" hidden><span class="grow">Fix frozen NDI cameras<small id="sFixInfo"></small></span><input type="checkbox" class="sw" id="sFix"></label>
@@ -76,10 +112,11 @@ function openSettings(){
       <div class="row"><span class="grow">OBS Remote</span><span class="v">${esc(u?.version||"")}</span></div>
       ${S.obsVersion?`<div class="row"><span class="grow">OBS Studio</span><span class="v">${esc(S.obsVersion)}</span></div>`:""}
       ${u&&!upd?`<button class="row" id="sCheck"><span class="grow">${u.update&&u.blocked?esc(u.latest)+" is available<small>"+esc(u.blocked)+"</small>":u.latest?"Up to date":"Couldn't check for updates<small>Is the OBS PC online?</small>"}</span><span class="v">Check now</span></button>`:""}
-    </div>`,{bind:el=>{
+    </div></div></div>`,{bind:el=>{
     $("sConn").onclick=()=>openConnection(false);
     $("sName").onchange=e=>{S.phoneName=e.target.value.replace(/\s+/g," ").trim().slice(0,30);store.set("phoneName",S.phoneName);hello()};
     $("sAwake").onchange=e=>{buzz();S.awake=e.target.checked;store.set("awake",S.awake);keepAwake()};
+    $("sKeys").onchange=e=>{buzz();S.keys=e.target.checked;store.set("keys",S.keys)};
     el.querySelectorAll(".seg").forEach(g=>g.addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(!b)return;buzz();
       g.querySelectorAll("button").forEach(x=>x.classList.toggle("sel",x===b));const k=g.dataset.set;S[k]=b.dataset.v;store.set(k,S[k]);
       if(k==="quality")$("qNote").textContent=QNOTE[S.quality];else{stopMove();applyCtrl()}}));
@@ -180,7 +217,7 @@ function confirmUpdate(){const u=S.upd;if(!u)return;
 async function runUpdate(){
   toast("Updating…");
   let j={};try{const r=await fetch("/api/update",{method:"POST",headers:{"X-OBS-Remote":"1","X-OBS-Remote-Key":await authKey()}});j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Update failed")}
-  catch(e){toast(e.message||"Update failed",true);return}
+  catch(e){toast(e.message||"Update failed",true,runUpdate);return}
   toast(`Updated to ${j.version}. Reloading…`);
   for(let i=0;i<90;i++){await sleep(1000); // wait for the restarted server, then load the new page
     try{const v=await (await fetch("/api/version",{cache:"no-store"})).json();if(v.version===j.version){location.reload();return}}catch{}}

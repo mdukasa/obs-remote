@@ -6,7 +6,7 @@
    not since OBS started, so an old hiccup doesn't keep the warning up and a new one shows within seconds:
    - stream dropping frames: the network can't keep up (GetStreamStatus outputSkippedFrames / outputTotalFrames)
    - encoder skipping frames: the PC can't encode fast enough (GetStats outputSkippedFrames / outputTotalFrames)
-   - rendering missing frames: the graphics card can't keep up (GetStats renderSkippedFrames / renderTotalFrames)
+   - rendering missing frames, only while streaming or recording: the graphics card can't keep up (GetStats renderSkippedFrames / renderTotalFrames)
    - CPU: OBS's own CPU use, averaged over the window
    - disk: free space where OBS records (availableDiskSpace, MB); while recording, how many minutes that is
    Nothing shows while all is well. A problem has to last 3 polls in a row (6 s) before it shows, and a warning stays
@@ -19,7 +19,8 @@ const HCFG={
   window:30000,     // judge frame counters over the last 30 s
   minFrames:250,    // ...and only with at least this many frames in it (10 s at 25 fps)
   warn:0.01,bad:0.05,  // share of frames lost (stream, encoder): amber over 1%, red over 5%
-  renderWarn:0.03,renderBad:0.10,  // rendering skips a few now and then anyway: amber over 3%, red over 10%
+  renderWarn:0.05,renderBad:0.15,  // rendering skips a few anyway (MMIC sits near 3%): amber over 5%, red over 15%,
+                                   // and only while streaming or recording, when a missed frame is actually seen
   lossyPolls:3,     // ...and frames lost in at least 3 separate 2 s polls of the window, so one burst isn't enough
   cpuWarn:90,cpuBad:97,cpuSamples:10,  // OBS's CPU averaged over the window, with at least 10 samples (20 s)
   confirm:3,        // a problem must show in this many polls in a row (6 s) before the strip comes up
@@ -50,7 +51,8 @@ function healthIssues(){
     if(x!==null&&x>HCFG.warn)add("net",x>HCFG.bad?2:1,pct(x)+" of frames")}
   {const x=lostShare(ss,"stats","outputSkippedFrames","outputTotalFrames");
     if(x!==null&&x>HCFG.warn)add("encoder",x>HCFG.bad?2:1,pct(x)+" of frames skipped")}
-  {const x=lostShare(ss,"stats","renderSkippedFrames","renderTotalFrames");
+  const out_=s=>s.streaming||s.rec?.outputActive;
+  if(out_(a)&&out_(b)){const x=lostShare(ss,"stats","renderSkippedFrames","renderTotalFrames");
     if(x!==null&&x>HCFG.renderWarn)add("render",x>HCFG.renderBad?2:1,pct(x)+" of frames missed")}
   {const cpu=ss.reduce((n,s)=>n+(s.stats.cpuUsage||0),0)/ss.length;
     if(ss.length>=HCFG.cpuSamples&&cpu>HCFG.cpuWarn)add("cpu",cpu>HCFG.cpuBad?2:1,cpu.toFixed(0)+"% CPU")}
@@ -64,6 +66,7 @@ function healthIssues(){
 async function healthPoll(){
   if(!obs.ready||document.hidden)return;
   let stats;try{stats=await obs.call("GetStats")}catch{return}
+  S.stats=stats;renderHeadStats();
   const t=performance.now(),streaming=!!S.stream.outputActive;
   HEALTH.samples.push({t,stats,streaming,stream:{...S.stream},rec:{...S.rec}});
   while(HEALTH.samples.length>2&&t-HEALTH.samples[0].t>HCFG.window)HEALTH.samples.shift();
@@ -74,6 +77,10 @@ async function healthPoll(){
     if(HEALTH.streak[i.key]>=HCFG.confirm||i.key==="disk"||HEALTH.shown[i.key])HEALTH.shown[i.key]={...i,until:t+HCFG.linger}}
   for(const k in HEALTH.shown)if(HEALTH.shown[k].until<t){delete HEALTH.shown[k];delete HEALTH.hidden[k]}
   renderHealth()}
+// desktop header: CPU, dropped frames and disk space at a glance (the strip below still speaks up for real problems)
+function renderHeadStats(){const el=$("hstats"),p=obs.ready&&statsParts();el.hidden=!p;if(!p)return;
+  const mb=S.stats.availableDiskSpace;
+  el.innerHTML=`<span>CPU <b>${esc(p.cpu)}</b></span><span>Dropped <b>${esc(p.dropped)}</b></span>${mb>0?`<span>Disk <b>${gb(mb)}</b></span>`:""}`}
 function renderHealth(){
   const list=Object.values(HEALTH.shown).sort((x,y)=>y.level-x.level);
   const vis=list.filter(i=>!(HEALTH.hidden[i.key]>=i.level)),el=$("health");
@@ -91,4 +98,4 @@ function openHealth(){buzz();
       toast("Hidden until it gets worse")}})}
 $("health").onclick=openHealth;
 setInterval(healthPoll,2000);
-obs.on("close",()=>{HEALTH.samples=[];HEALTH.shown={};renderHealth()});
+obs.on("close",()=>{HEALTH.samples=[];HEALTH.shown={};renderHealth();renderHeadStats()});

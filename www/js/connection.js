@@ -53,7 +53,7 @@ async function startObs(force){
     const j=await r.json().catch(()=>({}));if(!r.ok&&(force||r.status!==409))throw new Error(j.error||`The OBS PC said ${r.status}`);
     startingUntil=Date.now()+45000;showDown({starting:true});toast("Starting OBS…");
     clearTimeout(retryT);retry=0;retryT=setTimeout(connect,4000)}
-  catch(e){toast(e.message,true)}};
+  catch(e){toast(e.message,true,()=>startObs(force))}};
 
 async function loadAll(){
   await Promise.all([loadScenes(),loadOutputs(),loadAudio(),loadDevices(),loadTransitions(),loadAss(),loadDock()]).catch(fail);
