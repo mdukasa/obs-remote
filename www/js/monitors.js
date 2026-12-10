@@ -25,10 +25,12 @@ async function frame(src,imgId,w,q,still){
 }
 async function shotLoop(){
   for(;;){
-    if(!obs.ready||document.hidden||(S.tab!=="tabLive"&&S.tab!=="tabCam")){await sleep(300);continue}
-    const t0=performance.now();
-    if(S.tab==="tabLive")await Promise.all([frame(S.program,"imgPgm",480,55),S.studio&&frame(S.preview,"imgPvw",480,55)]);
-    else{const d=curDev();if(d){const src=picOf(d);await frame(src,"imgCam",640,62,()=>S.tab==="tabCam"&&picOf(curDev())===src)}else await sleep(300)}
+    const live=shown("tabLive"),cam=shown("tabCam")&&curDev();
+    if(!obs.ready||document.hidden||!live&&!cam){await sleep(300);continue}
+    const t0=performance.now(),src=cam&&picOf(curDev());
+    // on a tablet or computer both can be on screen: fetched side by side, so each keeps the frame rate
+    await Promise.all([live&&frame(S.program,"imgPgm",480,55),live&&S.studio&&frame(S.preview,"imgPvw",480,55),
+      cam&&frame(src,"imgCam",640,62,()=>shown("tabCam")&&picOf(curDev())===src)]);
     const wait=1000/(FPS[S.quality]||25)-(performance.now()-t0);
     await sleep(Math.max(wait,4));
   }

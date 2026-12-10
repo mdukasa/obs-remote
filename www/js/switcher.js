@@ -9,7 +9,7 @@ async function loadScenes(){
   S.collection=coll.currentSceneCollectionName||"";$("title").textContent=S.collection||"OBS";
   await loadFavs();
   renderScenes();refreshLiveSources();renderPageIfOpen();
-  if(S.tab==="tabLive")loadSceneThumbs();
+  if(shown("tabLive"))loadSceneThumbs();
 }
 const visibleScenes=()=>{const f=S.fav.size?S.scenes.filter(n=>S.fav.has(n)):[];
   // no favourites: every scene is a key. Favourites: those, plus whatever is on air or in preview.
@@ -26,7 +26,9 @@ function renderScenes(){
   $("monitors").classList.toggle("single",!S.studio);$("monPvw").hidden=!S.studio;
   $("btnTake").hidden=!S.studio;layoutTake();
   $("namePgm").textContent=S.program;$("namePvw").textContent=S.preview;
-  $("sceneHint").textContent=(S.studio?"· tap to preview":"· tap to go live")+", hold to project";
+  $("sceneHint").textContent=typeof FINE!=="undefined"&&FINE.matches  // a mouse: keys.js adds double-click and right-click
+    ?(S.studio?"· click to preview, double-click to take, right-click to project":"· click to go live, right-click to project")
+    :(S.studio?"· tap to preview":"· tap to go live")+", hold to project";
 }
 function useScene(n){buzz();
   if(S.studio)obs.call("SetCurrentPreviewScene",{sceneName:n}).catch(fail);
@@ -84,7 +86,7 @@ async function sceneThumb(n){if(!obs.ready)return;
   try{const r=await obs.call("GetSourceScreenshot",{sourceName:n,imageFormat:"jpg",imageWidth:192,imageCompressionQuality:50});setThumb(n,r.imageData)}catch{}}
 let thumbsBusy=false;
 async function loadSceneThumbs(){if(thumbsBusy||!obs.ready)return;thumbsBusy=true;
-  try{for(const n of visibleScenes()){if(S.tab!=="tabLive"||document.hidden)break;if(n!==S.program&&n!==S.preview)await sceneThumb(n)}}
+  try{for(const n of visibleScenes()){if(!shown("tabLive")||document.hidden)break;if(n!==S.program&&n!==S.preview)await sceneThumb(n)}}
   finally{thumbsBusy=false}}
 // TAKE = studio-mode transition using OBS's selected transition (e.g. Fade 300 ms), shown on the button
 S.trans={name:"",duration:0};

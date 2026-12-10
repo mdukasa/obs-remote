@@ -28,7 +28,7 @@ const player={ctx:null,ctrl:null,next:0,on:false,
         if(b.length)this.play(new Int16Array(b.slice().buffer))}
       if(ctrl===this.ctrl){const st=await (await fetch("/api/listen-state",{cache:"no-store"})).json().catch(()=>({}));
         throw new Error(st.error?`Can't record ${st.device||"the monitoring device"}: ${st.error}`:"Listening stopped")}
-    }catch(e){if(ctrl===this.ctrl&&e.name!=="AbortError")toast(e.message,true)}
+    }catch(e){if(ctrl===this.ctrl&&e.name!=="AbortError")toast(e.message,true,()=>$("btnListen").click())}
     finally{if(ctrl===this.ctrl)this.stop()}},
   play(i16){const c=this.ctx,n=i16.length,buf=c.createBuffer(1,n,LISTEN_RATE),ch=buf.getChannelData(0);
     for(let k=0;k<n;k++)ch[k]=i16[k]/32768;
@@ -40,7 +40,7 @@ const player={ctx:null,ctrl:null,next:0,on:false,
 function renderListen(){const b=$("btnListen"),on=player.on,mon=(S.audio||[]).filter(monOn).map(a=>a.name),n=mon.length;
   b.hidden=false;$("listenNote").hidden=false;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);
   b.querySelector(".lic").innerHTML=on?ICON.stop:ICON.headphones;
-  $("listenT").textContent=on?"Stop listening":"Listen on this phone";
+  $("listenT").textContent=on?"Stop listening":(WIDE.matches?"Listen here":"Listen on this phone");
   // what Listen will play: the monitored sources (headphones lit below)
   const what=n>2?`${n} monitored sources`:mon.join(" and ");
   $("listenS").textContent=on?`Playing ${what||"OBS's monitoring"} · about 0.2 s behind`

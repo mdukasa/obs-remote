@@ -69,7 +69,7 @@ function renderCams(){
   }else $("camState").textContent="";
   $("camPrev").hidden=$("camNext").hidden=S.devices.length<2;
   camInd();
-  renderAudio();camFade();if(S.tab==="tabCam")camNudge();
+  renderAudio();camFade();if(shown("tabCam"))camNudge();
   if(!$("menu").hidden)renderMenu();
 }
 // Highlight behind the selected chip. renderCams() rebuilds the chips, so start it where it was and let it slide.
@@ -161,9 +161,12 @@ obs.on("VendorEvent",d=>{
     if(dev){Object.assign(dev.state,ed.changed||{});renderCams()}}
   else if(/^ptz_preset_/.test(d.eventType)&&(!ed.device||ed.device===S.dev)&&d.eventType!=="ptz_preset_recalled")loadPresets();
 });
-// Move | Presets: two faces of one panel; the phone remembers the last one
+// Move | Presets: two faces of one panel; the phone remembers the last one. On a computer-sized screen there's room
+// for both side by side (like obs-ptz's own dock), so neither is hidden.
 function applyFace(){document.querySelectorAll(".pseg [data-face]").forEach(b=>{const on=b.dataset.face===S.face;b.classList.toggle("sel",on);b.setAttribute("aria-selected",on)});
-  $("faceMove").hidden=S.face!=="move";$("facePresets").hidden=S.face!=="presets"}
+  if(matchMedia("(hover:hover) and (pointer:fine)").matches)$("presetHint").textContent="Click to recall · right-click to save over it";
+  const both=DESK.matches;$("faceMove").hidden=!both&&S.face!=="move";$("facePresets").hidden=!both&&S.face!=="presets"}
+DESK.addEventListener("change",applyFace);
 document.querySelector(".pseg").addEventListener("click",e=>{const b=e.target.closest("[data-face]");if(!b||b.dataset.face===S.face)return;
   buzz();stopMove();S.face=b.dataset.face;store.set("face",S.face);applyFace()});
 applyFace();
@@ -289,16 +292,21 @@ function refreshCamera(){const d=curDev();if(!d||refreshing)return;
     // wait for the camera link to come back; one slower retry if it doesn't (e.g. camera still booting)
     if(!errs.length&&!await ptzConnected(d,5)){await refreshPtz(d,4000).catch(()=>{});await ptzConnected(d,8)}
     refreshing=false;renderCams();loadPresets();
-    if(errs.length)toast(errs.join(" · "),true);
-    else toast(d.state.connected?nameOf(d)+" reconnected":nameOf(d)+": picture refreshed, PTZ camera not answering",!d.state.connected)};
+    if(errs.length)toast(errs.join(" · "),true,refreshCamera);
+    else toast(d.state.connected?nameOf(d)+" reconnected":nameOf(d)+": picture refreshed, PTZ camera not answering",!d.state.connected,refreshCamera)};
   isLive(d)?confirmSheet("Refresh "+nameOf(d)+"?","This camera is ON AIR. Its picture will drop for a second or two while it reconnects.","Refresh",true,go):go()}
 // safety: never leave a camera driving when the page loses focus
 document.addEventListener("visibilitychange",()=>{if(document.hidden)stopMove()});
 window.addEventListener("blur",()=>{if(moving)stopMove()});
 window.addEventListener("pagehide",()=>{if(moving)stopMove()});
 
-$("speed").value=S.speed;$("speedV").textContent=Math.round(S.speed*100)+"%";
-$("speed").oninput=e=>{S.speed=+e.target.value;$("speedV").textContent=Math.round(S.speed*100)+"%";store.set("speed2",S.speed)};
+// the slider draws its filled part from --p, and a label rides above the handle while dragging (Material 3 slider)
+function showSpeed(){const inp=$("speed"),f=(+inp.value-+inp.min)/(+inp.max-+inp.min),t=Math.round(S.speed*100)+"%";
+  inp.style.setProperty("--p",(f*100).toFixed(2)+"%");$("speedV").textContent=t;
+  const b=$("speedBub");b.textContent=t;b.style.left=(inp.offsetLeft+2+f*(inp.offsetWidth-4))+"px"}
+$("speed").insertAdjacentHTML("afterend",'<span class="bub" id="speedBub" aria-hidden="true"></span>');
+$("speed").value=S.speed;showSpeed();
+$("speed").oninput=e=>{S.speed=+e.target.value;showSpeed();store.set("speed2",S.speed)};
 // Scroll-safe slider: the bar itself ignores touches (CSS). Up/down over it scrolls the page, a tap changes
 // nothing, and only a sideways drag moves it, relative to where the finger started (no jump to the tap point).
 (()=>{
@@ -307,11 +315,11 @@ $("speed").oninput=e=>{S.speed=+e.target.value;$("speedV").textContent=Math.roun
   box.addEventListener("pointerdown",e=>{if(!e.isPrimary||e.button>0)return;id=e.pointerId;sx=e.clientX;sy=e.clientY;v0=+inp.value;drag=false;
     try{box.setPointerCapture(id)}catch{}});
   box.addEventListener("pointermove",e=>{if(e.pointerId!==id)return;const dx=e.clientX-sx,dy=e.clientY-sy;
-    if(!drag){if(Math.abs(dx)>6&&Math.abs(dx)>Math.abs(dy))drag=true;else{if(Math.abs(dy)>10)id=null;return}}
+    if(!drag){if(Math.abs(dx)>6&&Math.abs(dx)>Math.abs(dy)){drag=true;showSpeed();box.classList.add("drag")}else{if(Math.abs(dy)>10)id=null;return}}
     const v=Math.min(max,Math.max(min,Math.round((v0+dx/inp.offsetWidth*(max-min))/step)*step));
     if(v!==+inp.value){inp.value=v;inp.dispatchEvent(new Event("input"))}});
   box.addEventListener("touchmove",e=>{if(drag&&id!==null)e.preventDefault()},{passive:false});
-  const end=e=>{if(e.pointerId===id){id=null;drag=false}};
+  const end=e=>{if(e.pointerId===id){id=null;drag=false;box.classList.remove("drag")}};
   box.addEventListener("pointerup",end);box.addEventListener("pointercancel",end);
 })();
 
@@ -342,13 +350,15 @@ async function loadThumb(dev,id){
 }
 $("btnAllPresets").onclick=()=>{S.showAllPresets=!S.showAllPresets;renderPresets()};
 (function(){
-  let timer=null,fired=false,startXY=null;
+  let timer=null,fired=false,startXY=null,ptr="";
   const P=$("presets");
-  P.addEventListener("pointerdown",e=>{const b=e.target.closest("[data-preset]");if(!b)return;fired=false;startXY=[e.clientX,e.clientY];
+  P.addEventListener("pointerdown",e=>{ptr=e.pointerType;const b=e.target.closest("[data-preset]");if(!b||e.button>0)return;fired=false;startXY=[e.clientX,e.clientY];
     timer=setTimeout(()=>{fired=true;buzz(40);savePreset(b.dataset.preset)},650)});
   P.addEventListener("pointermove",e=>{if(timer&&startXY&&Math.hypot(e.clientX-startXY[0],e.clientY-startXY[1])>12){clearTimeout(timer);timer=null}});
   ["pointerup","pointercancel","pointerleave"].forEach(ev=>P.addEventListener(ev,()=>{clearTimeout(timer);timer=null}));
-  P.addEventListener("contextmenu",e=>e.preventDefault());
+  // with a mouse, right-click saves over a preset too (a finger's long press can raise contextmenu: that's the hold above)
+  P.addEventListener("contextmenu",e=>{e.preventDefault();const b=e.target.closest("[data-preset]");
+    if(b&&ptr==="mouse"){clearTimeout(timer);timer=null;savePreset(b.dataset.preset)}});
   P.addEventListener("click",e=>{const b=e.target.closest("[data-preset]");if(!b||fired)return;const d=curDev();if(!d)return;buzz();
     document.querySelectorAll("#presets .key.hit").forEach(x=>x.classList.remove("hit"));b.classList.add("hit");
     obs.ptz(d.device,"ptz_preset_recall",{id:b.dataset.preset}).catch(fail)});

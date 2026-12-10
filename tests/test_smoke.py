@@ -62,8 +62,12 @@ class SmokeTests(unittest.TestCase):
         cls.srv.server_close()
         cls.pw_patch.stop()
 
+    VIEWPORT = {"width": 400, "height": 860}  # a phone
+    TOUCH = True
+    BUTTONS_TAB = "#navButtons:not([hidden])"  # shows once Advanced Scene Switcher answers
+
     def setUp(self):
-        self.ctx = self.browser.new_context(viewport={"width": 400, "height": 860}, has_touch=True)
+        self.ctx = self.browser.new_context(viewport=self.VIEWPORT, has_touch=self.TOUCH)
         self.page = self.ctx.new_page()
         self.console = []
         self.page.on("console", lambda m: m.type == "error" and self.console.append(m.text))
@@ -135,7 +139,7 @@ class SmokeTests(unittest.TestCase):
         self.wait_sent("TriggerStudioModeTransition")
 
     def test_buttons_tab_runs_a_macro(self):
-        self.page.wait_for_selector("#navButtons:not([hidden])")
+        self.page.wait_for_selector(self.BUTTONS_TAB)
         self.tab("tabButtons")
         self.page.click('#dock [data-macro="Play intro"]')
         self.wait_sent("CallVendorRequest", lambda d: d.get("requestType") == "AdvancedSceneSwitcherRunMacro"
@@ -168,6 +172,103 @@ class SmokeTests(unittest.TestCase):
             self.page.wait_for_timeout(100)
         self.assertEqual(len(keys), 1)
         self.assertIsNone(auth.check(keys[0], "demo"), "the page's one-time key should pass the server's check")
+
+
+class TabletTests(SmokeTests):
+    """Tablet sideways: the Switcher stays on screen and the other tabs share a rail with its own tabs."""
+    VIEWPORT = {"width": 1180, "height": 820}
+    BUTTONS_TAB = "#railButtons:not([hidden])"
+
+    def tab(self, name):  # the bottom bar is gone: the rail's tabs pick (the Switcher is always there)
+        if name != "tabLive":
+            self.page.click('#railNav [data-rail="%s"]' % name)
+        self.page.wait_for_selector("#%s.sel" % name)
+
+    def test_rail_replaces_bottom_bar(self):
+        self.assertTrue(self.page.locator("nav").is_hidden())
+        self.assertTrue(self.page.locator("#tabLive").is_visible())
+        self.assertTrue(self.page.locator("#tabCam").is_visible())  # Camera is the rail's first tab
+        self.tab("tabAudio")
+        self.assertTrue(self.page.locator("#tabLive").is_visible())
+        self.assertTrue(self.page.locator("#tabCam").is_hidden())
+        self.assertEqual(self.page.evaluate("localStorage.getItem('obsr.rail')"), '"tabAudio"')
+
+    def test_rail_tab_is_remembered(self):
+        self.tab("tabAudio")
+        self.page.reload()
+        self.page.wait_for_selector("#tabAudio.sel")
+        self.assertTrue(self.page.locator("#tabCam").is_hidden())
+
+
+class DesktopTests(TabletTests):
+    """A computer: the Audio mixer leaves the rail for a strip under the scenes; keyboard and mouse shortcuts."""
+    VIEWPORT = {"width": 1440, "height": 900}
+    TOUCH = False
+
+    def tab(self, name):
+        if name not in ("tabLive", "tabAudio"):
+            self.page.click('#railNav [data-rail="%s"]' % name)
+        self.page.wait_for_selector("#%s.sel" % name)
+
+    def test_rail_replaces_bottom_bar(self):
+        self.assertTrue(self.page.locator("nav").is_hidden())
+        for t in ("tabLive", "tabCam", "tabAudio"):
+            self.assertTrue(self.page.locator("#" + t).is_visible(), t)
+        self.assertTrue(self.page.locator("#railAudio").is_hidden())
+        self.assertEqual(self.page.evaluate("document.getElementById('tabAudio').parentNode.id"), "mixSlot")
+        self.page.wait_for_selector("#hstats:not([hidden])", timeout=5000)
+        self.assertIn("CPU", self.page.inner_text("#hstats"))
+
+    def test_rail_tab_is_remembered(self):
+        self.page.wait_for_selector("#railButtons:not([hidden])")
+        self.tab("tabButtons")
+        self.page.reload()
+        self.page.wait_for_selector("#tabButtons.sel")
+        self.assertTrue(self.page.locator("#tabAudio").is_visible())
+
+    def test_keyboard_take_scene_and_camera(self):
+        self.page.wait_for_selector("#camList .chip")
+        self.page.keyboard.press("3")  # third scene key
+        self.wait_sent("SetCurrentPreviewScene", lambda d: d.get("sceneName") == "Slides")
+        self.page.keyboard.press("Space")
+        self.wait_sent("TriggerStudioModeTransition")
+        self.page.keyboard.down("ArrowLeft")
+        self.wait_sent("CallVendorRequest", lambda d: d.get("requestType") == "ptz_move" and d["requestData"]["pan"] < 0)
+        self.page.keyboard.up("ArrowLeft")
+        self.page.wait_for_function("window.__sent.some(m => m.d.requestType === 'ptz_stop')", timeout=5000)
+
+    def test_keyboard_shortcuts_can_be_turned_off(self):
+        self.page.evaluate("S.keys = false")
+        self.page.keyboard.press("Space")
+        self.page.wait_for_timeout(300)
+        self.assertEqual(self.sent("TriggerStudioModeTransition"), [])
+
+    def test_settings_is_a_window_that_closes_beside_it(self):
+        self.page.click("#btnMore")
+        self.page.click("#mSettings")
+        self.page.wait_for_selector("#pg1.show .cols")
+        self.assertIn("this computer", self.page.inner_text("#pg1").lower())
+        self.page.mouse.click(10, 450)  # on the dimmed app, beside the window: closes it, presses nothing under it
+        self.page.wait_for_selector("#pg1:not(.show)")
+        self.assertEqual(self.sent("SetCurrentPreviewScene"), [])
+
+    def test_presets_beside_controls_and_right_click_saves(self):
+        self.page.wait_for_selector("#presets [data-preset]")
+        self.assertTrue(self.page.locator("#dpad").is_visible())  # no Move | Presets switch: both show
+        self.assertTrue(self.page.locator(".pseg").is_hidden())
+        self.page.click('#presets [data-preset="local:1"]', button="right")
+        self.page.wait_for_selector("#sheetOk")
+        self.assertIn("Lectern", self.page.inner_text("#sheet"))
+        self.page.click("#sheetOk")
+        self.wait_sent("CallVendorRequest", lambda d: d.get("requestType") == "ptz_preset_save"
+                       and d["requestData"].get("id") == "local:1")
+        self.assertFalse([d for d in self.sent("CallVendorRequest") if d.get("requestType") == "ptz_preset_recall"],
+                         "a right-click mustn't also recall the preset")
+
+    def test_double_click_takes_the_scene(self):
+        self.page.dblclick('#scenes [data-scene="Break"]')
+        self.wait_sent("TriggerStudioModeTransition")
+        self.assertTrue(self.sent("SetCurrentPreviewScene")[-1]["sceneName"] == "Break")
 
 
 if __name__ == "__main__":

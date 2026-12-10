@@ -18,6 +18,7 @@
 <header><div class="wrap">
   <span class="conn" id="connDot"></span>
   <div class="ttl"><b id="title">OBS Remote</b><small id="sub">Connecting…</small></div>
+  <div class="hstats" id="hstats" hidden></div>
   <button class="tag act" id="tagStream"><i></i><span class="tic" data-i="broadcast"></span><span id="tagStreamT">Go live</span></button>
   <button class="tag act" id="tagRec"><i></i><span class="tic" data-i="rec"></span><span id="tagRecT">Record</span></button>
   <button class="icon-btn peers" id="btnPeers" hidden><i class="ic" data-i="people"></i><span id="peersN"></span></button>
@@ -40,6 +41,17 @@
     </div>
     <h2><span>Scenes <span class="h" id="sceneHint"></span></span><button id="btnFav"></button></h2>
     <div class="keys" id="scenes"></div>
+  </div>
+
+  <!-- desktop: the Audio tab moves here, under the scenes (applyTabs in pages.js) -->
+  <div id="mixSlot"></div>
+
+  <!-- tablet and desktop: the other tabs share a side rail next to the Switcher; on a phone it's invisible -->
+  <aside class="rail" id="rail">
+  <div class="railnav" id="railNav" role="tablist">
+    <button data-rail="tabCam" role="tab"><span class="tl"><i class="ic" data-i="camera"></i>Camera</span></button>
+    <button data-rail="tabAudio" role="tab" id="railAudio"><span class="tl"><i class="ic" data-i="mixer"></i>Audio</span></button>
+    <button data-rail="tabButtons" role="tab" id="railButtons" hidden><span class="tl"><i class="ic" data-i="bolt"></i>Buttons</span></button>
   </div>
 
   <!-- CAMERA -->
@@ -69,7 +81,7 @@
       </div>
     </div>
     <div class="face" id="facePresets" hidden>
-      <h2><span class="h">Tap to recall · hold to save over it</span><button id="btnAllPresets">Show all</button></h2>
+      <h2><span class="h" id="presetHint">Tap to recall · hold to save over it</span><button id="btnAllPresets">Show all</button></h2>
       <div class="keys" id="presets"></div>
     </div>
     <div id="focusRow">
@@ -94,9 +106,11 @@
     <div id="dock"></div>
     <p class="note">The same buttons as the docks in OBS. Add or change them in OBS: Advanced Scene Switcher › a macro › Dock options.</p>
   </div>
+  </aside>
 </main>
 
 <nav><div class="wrap">
+  <span class="navind" id="navInd" aria-hidden="true"></span>
   <button class="sel" data-tab="tabLive"><i class="ic" data-i="switcher"></i>Switcher</button>
   <button data-tab="tabCam"><i class="ic" data-i="camera"></i>Camera</button>
   <button data-tab="tabAudio"><i class="ic" data-i="mixer"></i>Audio</button>
@@ -104,10 +118,11 @@
 </div></nav>
 
 <div class="menu" id="menu" hidden></div>
+<div class="pscrim" id="pscrim"></div>
 <div class="page" id="pg1"></div>
 <div class="page" id="pg2"></div>
 <div class="scrim" id="scrim"><div class="sheet" id="sheet"></div></div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="js/obs.js"></script>
 <script src="js/ui.js"></script>
@@ -122,6 +137,7 @@
 <script src="js/peers.js"></script>
 <script src="js/health.js"></script>
 <script src="js/pages.js"></script>
+<script src="js/keys.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

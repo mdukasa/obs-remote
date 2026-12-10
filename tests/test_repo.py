@@ -30,12 +30,13 @@ class RepoTests(unittest.TestCase):
         import re
         www = os.path.join(support.ROOT, "www")
         css = open(os.path.join(www, "app.css"), encoding="utf-8").read()
-        bg = re.search(r"--bg:(#[0-9a-f]{6})", css).group(1)
+        bg = re.search(r"--surface:(#[0-9a-f]{6})", css).group(1)
         meta = re.search(r'name="theme-color" content="(#[0-9a-f]{6})"', open(os.path.join(www, "index.html"), encoding="utf-8").read()).group(1)
         man = json.load(open(os.path.join(www, "manifest.webmanifest"), encoding="utf-8"))
         self.assertEqual({meta, man["theme_color"], man["background_color"]}, {bg})
-        for bar in ("header", "nav"):
-            self.assertRegex(css, r"\n%s\{[^}]*background:var\(--bg\)" % bar)
+        # the header is a full-width bar; the tab bar floats as a pill, so what shows round it is the page itself
+        for bar in ("header", "html,body"):
+            self.assertRegex(css, r"\n%s\{[^}]*background:var\(--surface\)" % bar)
 
 
 class QrTests(unittest.TestCase):

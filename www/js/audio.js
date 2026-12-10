@@ -28,7 +28,7 @@ async function loadMixerHidden(){
     if(r.ok)S.mixerHidden=new Set((await r.json()).hidden||[])}catch{}
 }
 // OBS writes the file when it saves the collection, so look again now and then
-setInterval(()=>{if(obs.ready&&!document.hidden&&S.tab==="tabAudio"&&S.audio)loadMixerHidden().then(renderAudio)},30000);
+setInterval(()=>{if(obs.ready&&!document.hidden&&shown("tabAudio")&&S.audio)loadMixerHidden().then(renderAudio)},30000);
 function renderAudio(){
   const list=S.audio.filter(a=>!S.mixerHidden.has(a.name)&&(S.showAllAudio||a.special||S.liveSources.has(a.name)));
   $("btnAllAudio").textContent=S.showAllAudio?"Live only":"Show all";
@@ -49,7 +49,7 @@ const LV={};
 const toDb=m=>m>0?20*Math.log10(m):-100;
 // A muted source's level is zeroed in [1], but [2] (before the fader) isn't: like OBS's own mixer, show that
 // times the fader, greyed out by the .muted style.
-obs.on("InputVolumeMeters",d=>{if(S.tab!=="tabAudio"||document.hidden)return;const now=performance.now();
+obs.on("InputVolumeMeters",d=>{if(!shown("tabAudio")||document.hidden)return;const now=performance.now();
   for(const i of d.inputs){const L=LV[i.inputName]??={ch:[{db:-100,hold:-100,holdT:0},{db:-100,hold:-100,holdT:0}],at:0};
     const chs=i.inputLevelsMul;if(!chs.length)continue;L.at=now;
     const a=S.audio.find(x=>x.name===i.inputName),muted=a&&a.muted,vol=a&&a.vol!=null?a.vol:1;
@@ -58,7 +58,7 @@ obs.on("InputVolumeMeters",d=>{if(S.tab!=="tabAudio"||document.hidden)return;con
 let meterLast=performance.now();
 (function meterLoop(now){
   const dt=Math.min((now-meterLast)/1000,0.25);meterLast=now;
-  if(S.tab==="tabAudio"&&!document.hidden)for(const m of document.querySelectorAll("[data-meter]")){
+  if(shown("tabAudio")&&!document.hidden)for(const m of document.querySelectorAll("[data-meter]")){
     const L=LV[m.dataset.meter],live=L&&now-L.at<1000;m.classList.toggle("idle",!live);
     const bars=m.children;let top=-100;
     for(let k=0;k<2;k++){const s=live?L.ch[k]:{db:-100,hold:-100,holdT:0};

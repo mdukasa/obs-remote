@@ -49,7 +49,15 @@ document.querySelectorAll("[data-i]").forEach(e=>{e.innerHTML=ICON[e.dataset.i]|
 const store={get(k,d){try{const v=localStorage.getItem("obsr."+k);return v===null?d:JSON.parse(v)}catch{return d}},
              set(k,v){try{localStorage.setItem("obsr."+k,JSON.stringify(v))}catch{}}};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let toastT;function toast(msg,err){const t=$("toast");t.textContent=msg;t.className="toast show"+(err?" err":"");clearTimeout(toastT);toastT=setTimeout(()=>t.className="toast",err?4000:2000)}
+// Messages at the bottom (a Material 3 snackbar), one at a time. News fades after 2 s; a problem stays until it's
+// dealt with: Dismiss, or Retry when the caller passes what to try again. A newer message replaces it.
+let toastT;
+function toast(msg,err,retry){const t=$("toast");clearTimeout(toastT);
+  t.innerHTML='<span class="tm"></span>'+(err?(retry?'<button data-a="retry">Retry</button>':"")+'<button data-a="x">Dismiss</button>':"");
+  t.firstChild.textContent=msg;t.className="toast show"+(err?" err":"");t.setAttribute("role",err?"alert":"status");
+  t.onclick=e=>{const a=e.target.closest("[data-a]")?.dataset.a;if(!a)return;hideToast();if(a==="retry")retry()};
+  if(!err)toastT=setTimeout(hideToast,2000)}
+function hideToast(){clearTimeout(toastT);$("toast").className="toast"}
 const fail=e=>{console.warn(e);toast(e.message||String(e),true)};
 const tc=s=>(s||"00:00:00").split(".")[0];
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -66,6 +74,18 @@ function confirmSheet(title,text,okLabel,danger,onOk){
   sheet(`<h3>${esc(title)}</h3><p>${esc(text)}</p><div class="btns"><button data-close>Cancel</button><button class="${danger?"danger":"primary"}" id="sheetOk">${esc(okLabel)}</button></div>`,
     close=>$("sheetOk").onclick=()=>{close();onOk()})}
 
+/* ---------- layout ----------
+   Phone: one tab at a time, picked in the bottom bar (S.tab). Wide (tablet or computer): the Switcher always shows and
+   the other tabs share a side rail (S.rail); on a desktop-sized screen Audio leaves the rail for a strip under the
+   scenes. These two queries must match the @media rules marked "wide" and "desk" in app.css. */
+const WIDE=matchMedia("(min-width:700px) and (min-height:560px)"),DESK=matchMedia("(min-width:1200px) and (min-height:560px)");
+function railTab(){let t=S.rail;
+  if(t==="tabAudio"&&DESK.matches||t==="tabButtons"&&$("railButtons").hidden)t="tabCam";
+  return t}
+// is this tab on screen now? (pollers ask this, so nothing off screen keeps fetching pictures or meters)
+function shown(t){if(!WIDE.matches)return S.tab===t;return t==="tabLive"||t==="tabAudio"&&DESK.matches||railTab()===t}
+const curTab=()=>WIDE.matches?railTab():S.tab;  // what other phones see this one is on
+
 /* ---------- state ---------- */
 const obs=new OBS();
 const S={scenes:[],program:"",preview:"",studio:false,stream:{},rec:{},stats:null,audio:[],showAllAudio:false,
@@ -73,7 +93,8 @@ const S={scenes:[],program:"",preview:"",studio:false,stream:{},rec:{},stats:nul
   // Speed = share of each camera's max speed in its obs-ptz filter. 100% moves exactly like obs-ptz's own dock
   // (which asks for full speed and lets obs-ptz cap it at the max). New key: the old one defaulted to 50%.
   speed:store.get("speed2",1),collection:"",fav:new Set(),sthumbs:{},
-  face:store.get("face","move"),ctrl:store.get("ctrl","buttons"),awake:store.get("awake",true),quality:store.get("quality","balanced"),tab:"tabLive"};
+  face:store.get("face","move"),ctrl:store.get("ctrl","buttons"),awake:store.get("awake",true),quality:store.get("quality","balanced"),tab:"tabLive",
+  rail:store.get("rail","tabCam"),keys:store.get("keys",true)};  // rail: the side rail's tab on a tablet or computer, kept per device
 const cfg={host:store.get("host",location.hostname||"localhost"),port:store.get("port",4455),pw:store.get("pw","")};
 // Opened at the PC's https address (tailscale serve, set up in the setup window): the page may only open wss://
 // websockets to an address with a certificate, so it reaches OBS through the app's server at /ws, and the PC

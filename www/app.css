@@ -4,131 +4,157 @@
    - one key for everything you press (scenes, presets): picture on top, name below, lit border for its state.
    - the system font, as OBS uses. Every icon comes with a word, except ⋮, back and star. */
 :root{
-  --bg:#17181c; --panel:#1f2025; --key:#2a2b31; --key-hi:#353740; --line:#393b44; --text:#ececee; --dim:#9a9ca5;
-  --sel:#4f7dd8; --sel-dim:#13284a; --sel-text:#a9c4ff; --pgm:#e5372f; --pgm-dim:#3a1715; --pvw:#2fbf57; --pvw-dim:#132a1a; --warn:#e9a23b;
-  --gap:8px; --hh:56px;
+  --navb:max(12px,var(--safe-b));  /* the floating tab bar: gap under it (at least the phone's own gesture area) */
+  /* colour: Material 3 roles (m3.material.io/styles/color/roles), dark scheme, fixed (no dynamic colour) */
+  --surface:#17181c; --surface-container:#1f2025; --surface-container-high:#2a2b31; --surface-container-highest:#353740;
+  --on-surface:#ececee; --on-surface-variant:#9a9ca5; --outline-variant:#393b44; --outline:#80838d; --inverse-surface:#ececee; --inverse-on-surface:#141518;
+  --primary:#4f7dd8; --primary-container:#13284a; --on-primary-container:#a9c4ff;
+  --error:#ffb4ab; --error-container:#5c1a1d; --on-error-container:#ffdad6;  /* something went wrong: never the tally red */
+  /* broadcast colours, outside Material's scheme: red = on air (program), green = preview, amber = needs attention */
+  --tally-pgm:#e5372f; --tally-pgm-dim:#3a1715; --tally-pvw:#2fbf57; --tally-pvw-dim:#132a1a; --warn:#e9a23b;
+  /* type: Material 3 type scale (sizes only; the device's own font stays) */
+  --fs-badge:10px; --fs-label-s:11px; --fs-label-m:12px; --fs-label-l:14px; --fs-body-m:14px; --fs-body-l:16px;
+  --fs-title-m:16px; --fs-title-l:22px; --fs-headline-s:24px;
+  /* corners: Material 3 corner scale */
+  --r-xs:4px; --r-s:8px; --r-m:12px; --r-l:16px; --r-xl:28px; --r-full:999px;
+  --gap:8px; --hh:56px; --mw:560px;
   --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
 }
 [hidden]{display:none!important}
+/* dark scrollbars in the app's own greys, never the browser's white ones (Chrome, Edge, Firefox; Safari follows color-scheme) */
+:root{color-scheme:dark}
+*{scrollbar-color:#4a4c55 transparent}
+::-webkit-scrollbar{width:10px;height:10px;background:transparent}
+::-webkit-scrollbar-thumb{background:#4a4c55;border-radius:var(--r-m);border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background-color:#5c5f69}
+::-webkit-scrollbar-corner{background:transparent}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
-body{padding:var(--safe-t) 0 calc(66px + var(--safe-b))}
-button{font:inherit;color:inherit;background:var(--key);border:1px solid var(--line);border-radius:8px;padding:12px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
-button:active{background:var(--key-hi)}
+html,body{margin:0;background:var(--surface);color:var(--on-surface);font:var(--fs-body-l)/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
+body{padding:var(--safe-t) 0 calc(64px + var(--navb) + 16px)}  /* room to scroll the last row clear of the tab bar */
+button{font:inherit;color:inherit;background:var(--surface-container-high);border:1px solid var(--outline-variant);border-radius:var(--r-s);padding:12px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+/* state layers (Material 3): an overlay in the content's own colour over whatever the button's fill is;
+   hover 8%, keyboard focus and press 10%, one at a time. Drawn as an inset shadow so it follows the corners and
+   leaves each button's own background alone; keys draw it over their picture instead (.key::after). */
+button{--sl:transparent;box-shadow:inset 0 0 0 100vmax var(--sl)}
+@media (hover:hover){button:hover:not(:disabled){--sl:color-mix(in srgb,currentColor 8%,transparent)}}
+button:focus-visible{--sl:color-mix(in srgb,currentColor 10%,transparent)}
+button:active:not(:disabled){--sl:color-mix(in srgb,currentColor 10%,transparent)}
 button:disabled{opacity:.4}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
-.wrap{max-width:560px;margin:0 auto;padding:0 14px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.wrap{max-width:var(--mw);margin:0 auto;padding:0 14px}
 .ic{display:inline-flex;flex:none;font-style:normal;line-height:0}
 .ic svg{width:1.2em;height:1.2em}
 
 /* header: connection, collection, status tags, ⋮ */
-header{position:sticky;top:0;z-index:6;background:var(--bg);border-bottom:1px solid var(--line)}
+header{position:sticky;top:0;z-index:6;background:var(--surface);border-bottom:1px solid var(--outline-variant)}
 header .wrap{display:flex;align-items:center;gap:8px;height:var(--hh)}
-.conn{width:8px;height:8px;border-radius:50%;background:var(--pgm);flex:none}
-.conn.ok{background:var(--pvw)}.conn.wait{background:var(--warn)}
+.conn{width:8px;height:8px;border-radius:50%;background:var(--error);flex:none}
+.conn.ok{background:var(--tally-pvw)}.conn.wait{background:var(--warn)}
 .ttl{flex:1;min-width:0;display:flex;flex-direction:column}
-.ttl b{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ttl small{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ttl b{font-weight:600;font-size:var(--fs-title-m);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ttl small{font-size:var(--fs-label-s);color:var(--on-surface-variant);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Stream / Record: while off they're buttons that say what they do (Go live, Record); while on they turn into
    red status with the timecode, as OBS's own Start/Stop Streaming does. Either way a tap opens the same sheet. */
-.tag{display:flex;align-items:center;gap:5px;padding:6px 9px;border-radius:7px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}
+.tag{display:flex;align-items:center;gap:5px;padding:6px 9px;border-radius:var(--r-s);font-size:var(--fs-label-m);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}
 .tag i{width:7px;height:7px;border-radius:50%;background:#fff;display:none}
 .tag .tic{display:none;line-height:0}.tag .tic svg{width:15px;height:15px}
-.tag.act{background:var(--key);border:1px solid var(--line);color:var(--text)}
+.tag.act{background:var(--surface-container-high);border:1px solid var(--outline-variant);color:var(--on-surface)}
 .tag.act .tic{display:inline-flex}
-.tag.on{background:var(--pgm);border:1px solid var(--pgm);color:#fff}.tag.on i{display:block}
+.tag.on{background:var(--tally-pgm);border:1px solid var(--tally-pgm);color:#fff}.tag.on i{display:block}
 .tag.warn{background:transparent;border:1px solid var(--warn);color:var(--warn)}.tag.warn i{display:block;background:var(--warn)}
 @media (max-width:400px){.tag{padding:6px 7px;gap:4px}header .wrap{gap:6px}}
 @media (max-width:360px){.tag .lw{display:none}}  /* narrow phones: just the dot and the time */
-.icon-btn{padding:8px;border:0;background:transparent;color:var(--dim);display:flex;position:relative}
-.icon-btn:active{background:var(--key)}
+.icon-btn{padding:8px;border:0;background:transparent;color:var(--on-surface-variant);display:flex;position:relative}
 .icon-btn svg{width:22px;height:22px}
+/* 48 px to the touch (Material's minimum target) for controls drawn smaller: an invisible edge that takes the tap */
+.icon-btn::before,.ph .back::before,.amon::before,.mute::before,h2 button::before,.ph .act::before{content:"";position:absolute;inset:-6px}
+.ph .back,.amon,.mute,h2 button,.ph .act{position:relative}
 .badge::after{content:"";position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:var(--warn)}
 /* health strip under the header (health.js): amber = keep an eye on it, red = act now */
-.health{display:flex;align-items:center;gap:8px;width:100%;max-width:560px;margin:0 auto;padding:8px 14px;border:0;border-top:1px solid;border-radius:0;font-size:13px;text-align:left;line-height:1.3}
-.health.warn{background:#2a1d0c;border-color:#9e6a03;color:#f3c77a}.health.bad{background:var(--pgm-dim);border-color:var(--pgm);color:#ffb4ae}
+.health{display:flex;align-items:center;gap:8px;width:100%;max-width:var(--mw);margin:0 auto;padding:8px 14px;border:0;border-top:1px solid;border-radius:0;font-size:var(--fs-body-m);text-align:left;line-height:1.3}
+.health.warn{background:#2a1d0c;border-color:#9e6a03;color:#f3c77a}.health.bad{background:var(--error-container);border-color:var(--error);color:var(--on-error-container)}
 .health .hic{line-height:0;flex:none}.health .hic svg{width:18px;height:18px}
 .health .ht{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.health b{font-weight:700}.health .hmore{opacity:.75}
-.hrow{display:flex;flex-direction:column;gap:3px;padding:10px 12px;margin-bottom:8px;border-radius:10px;border:1px solid var(--line);font-size:13px;color:var(--dim)}
-.hrow b{font-size:14px;color:var(--text)}.hrow.warn{border-color:#9e6a03}.hrow.warn b{color:#f3c77a}.hrow.bad{border-color:var(--pgm)}.hrow.bad b{color:#ffb4ae}
+.hrow{display:flex;flex-direction:column;gap:3px;padding:10px 12px;margin-bottom:8px;border-radius:var(--r-m);border:1px solid var(--outline-variant);font-size:var(--fs-body-m);color:var(--on-surface-variant)}
+.hrow b{font-size:var(--fs-body-m);color:var(--on-surface)}.hrow.warn{border-color:#9e6a03}.hrow.warn b{color:#f3c77a}.hrow.bad{border-color:var(--error)}.hrow.bad b{color:var(--error)}
 /* other phones with the app open (peers.js) */
-.peers{gap:3px;align-items:center;color:var(--text);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;padding:8px 4px}
-.peers svg{width:20px;height:20px;color:var(--dim)}
-#peerList .row svg{width:18px;height:18px;color:var(--dim);flex:none}
-.sheet .peer-me{margin:12px 0 0;font-size:13px}.peer-me b{color:var(--text);font-weight:600}
-.row input.nm{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:42%;min-width:0;text-align:right}
+.peers{gap:3px;align-items:center;color:var(--on-surface);font-size:var(--fs-label-m);font-weight:700;font-variant-numeric:tabular-nums;padding:8px 4px}
+.peers svg{width:20px;height:20px;color:var(--on-surface-variant)}
+#peerList .row svg{width:18px;height:18px;color:var(--on-surface-variant);flex:none}
+.sheet .peer-me{margin:12px 0 0;font-size:var(--fs-body-m)}.peer-me b{color:var(--on-surface);font-weight:600}
+.row input.nm{font:inherit;color:var(--on-surface);background:var(--surface);border:1px solid var(--outline-variant);border-radius:var(--r-s);padding:8px 10px;width:42%;min-width:0;text-align:right}
 
 /* OBS closed / not answering (Start OBS: server.py /api/obs/start) */
-.down{display:flex;align-items:center;gap:12px;margin:12px 0 0;padding:12px;border-radius:10px;background:#2a1d0c;border:1px solid #9e6a03}
+.down{display:flex;align-items:center;gap:12px;margin:12px 0 0;padding:12px;border-radius:var(--r-m);background:#2a1d0c;border:1px solid #9e6a03}
 .down span{flex:1;display:flex;flex-direction:column;gap:2px}
-.down small{font-size:12px;color:var(--dim)}
-.down button{flex:none;background:var(--text);border-color:var(--text);color:#141518;font-weight:700;padding:10px 14px;display:flex;align-items:center;gap:6px}
+.down small{font-size:var(--fs-label-m);color:var(--on-surface-variant)}
+.down button{flex:none;background:var(--on-surface);border-color:var(--on-surface);color:var(--inverse-on-surface);font-weight:700;padding:10px 14px;display:flex;align-items:center;gap:6px}
 .down button svg{width:18px;height:18px}
 
 /* section labels */
-h2{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);margin:16px 0 8px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px}
+h2{font-size:var(--fs-label-s);letter-spacing:.07em;text-transform:uppercase;color:var(--on-surface-variant);margin:16px 0 8px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px}
 h2 .h{text-transform:none;letter-spacing:0;font-weight:500}
 h2 .bs{display:flex;gap:6px}
-h2 button{white-space:nowrap;font-size:12px;padding:5px 10px;text-transform:none;letter-spacing:0;color:var(--text);display:flex;align-items:center;gap:5px;font-weight:600}
+h2 button{white-space:nowrap;font-size:var(--fs-label-m);padding:5px 10px;text-transform:none;letter-spacing:0;color:var(--on-surface);display:flex;align-items:center;gap:5px;font-weight:600}
 h2 button svg{width:14px;height:14px}
-h2 button.on{background:var(--sel);border-color:var(--sel);color:#fff}
-.empty{color:var(--dim);font-size:13px;padding:10px 2px}
+h2 button.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.empty{color:var(--on-surface-variant);font-size:var(--fs-body-m);padding:10px 2px}
 .keys>.empty{grid-column:1/-1}
-.note{font-size:12px;color:var(--dim);margin:12px 2px 0}
+.note{font-size:var(--fs-label-m);color:var(--on-surface-variant);margin:12px 2px 0}
 
 /* the picture stays pinned under the header while the page scrolls */
-.stick{position:sticky;top:var(--hh);z-index:4;background:var(--bg);margin:0 -14px;padding:12px 14px 10px;box-shadow:0 10px 12px -12px #000}
+.stick{position:sticky;top:var(--hh);z-index:4;background:var(--surface);margin:0 -14px;padding:12px 14px 10px;box-shadow:0 10px 12px -12px #000}
 .stick .mon{max-height:40vh;max-height:40dvh}
 @media (max-height:500px){.stick{position:static;box-shadow:none}}  /* phone on its side: no room to pin it */
 
 /* monitors */
 .monitors{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
 .monitors.single{grid-template-columns:1fr}
-.mon{position:relative;border-radius:6px;overflow:hidden;background:#000;aspect-ratio:16/9;outline:2px solid var(--line);outline-offset:-2px;margin:0 auto;width:100%}
+.mon{position:relative;border-radius:var(--r-s);overflow:hidden;background:#000;aspect-ratio:16/9;outline:2px solid var(--outline-variant);outline-offset:-2px;margin:0 auto;width:100%}
 .mon img{width:100%;height:100%;object-fit:contain;display:block}
 .mon img:not([src]){visibility:hidden}
-.mon .lab{position:absolute;left:4px;top:4px;font-size:10px;font-weight:700;letter-spacing:.06em;padding:1px 5px;border-radius:3px;color:#fff;background:#000a}
-.mon.pgm{outline-color:var(--pgm)}.mon.pgm .lab{background:var(--pgm)}
-.mon.pvw{outline-color:var(--pvw)}.mon.pvw .lab{background:var(--pvw);color:#06210f}
-.mon .fps{font-size:9px;font-weight:600;padding:1px 4px;border-radius:3px;background:#000a;color:#fffc;font-variant-numeric:tabular-nums}
+.mon .lab{position:absolute;left:4px;top:4px;font-size:var(--fs-badge);font-weight:700;letter-spacing:.06em;padding:1px 5px;border-radius:var(--r-xs);color:#fff;background:#000a}
+.mon.pgm{outline-color:var(--tally-pgm)}.mon.pgm .lab{background:var(--tally-pgm)}
+.mon.pvw{outline-color:var(--tally-pvw)}.mon.pvw .lab{background:var(--tally-pvw);color:#06210f}
+.mon .fps{font-size:var(--fs-badge);font-weight:600;padding:1px 4px;border-radius:var(--r-xs);background:#000a;color:#fffc;font-variant-numeric:tabular-nums}
 .mon>.fps{position:absolute;right:4px;top:4px}
 .mon .fps:empty{display:none}
-.mon .name{position:absolute;left:6px;bottom:3px;right:6px;font-size:11px;font-weight:600;text-shadow:0 1px 3px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mon .name{position:absolute;left:6px;bottom:3px;right:6px;font-size:var(--fs-label-s);font-weight:600;text-shadow:0 1px 3px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .take{display:flex;gap:var(--gap);margin-top:var(--gap)}
 .take #btnTake{flex:1}
 /* Auto switch = Advanced Scene Switcher on/off, left of TAKE: grey when off, blue when OBS may switch by itself */
 #btnAss{flex:none;display:flex;align-items:center;gap:8px;padding:6px 12px;text-align:left;letter-spacing:0;font-weight:500}
-#btnAss svg{width:18px;height:18px;color:var(--dim);flex:none}
+#btnAss svg{width:18px;height:18px;color:var(--on-surface-variant);flex:none}
 #btnAss span{display:flex;flex-direction:column;line-height:1.2}
-#btnAss small{font-size:11px;color:var(--dim)}#btnAss b{font-size:14px}
-#btnAss.on{background:var(--sel);border-color:var(--sel);color:#fff}#btnAss.on svg,#btnAss.on small{color:#fff}
+#btnAss small{font-size:var(--fs-label-s);color:var(--on-surface-variant)}#btnAss b{font-size:var(--fs-body-m)}
+#btnAss.on{background:var(--primary);border-color:var(--primary);color:#fff}#btnAss.on svg,#btnAss.on small{color:#fff}
 .take button{padding:11px 8px;font-weight:700;letter-spacing:.04em}
-#btnTake{background:var(--text);border-color:var(--text);color:#141518;display:flex;align-items:center;justify-content:center;gap:10px}
-#btnTake:active{background:#cfcfd3}
+#btnTake{background:var(--on-surface);border-color:var(--on-surface);color:var(--inverse-on-surface);display:flex;align-items:center;justify-content:center;gap:10px}
 #btnTake svg{width:18px;height:18px}
-#btnTake small{font-weight:500;letter-spacing:0;opacity:.65;font-size:12px}
+#btnTake small{font-weight:500;letter-spacing:0;opacity:.65;font-size:var(--fs-label-m)}
 
 /* keys: scenes and presets */
 .keys{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap)}
 @media (min-width:480px){.keys{grid-template-columns:repeat(4,1fr)}}
 .key{padding:0;overflow:hidden;display:flex;flex-direction:column;text-align:left;position:relative;border-width:2px;touch-action:pan-y;min-width:0}
-.key .th{aspect-ratio:16/9;background:#000 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:20px;font-weight:700;overflow:hidden}
+.key{box-shadow:none}.key::after{content:"";position:absolute;inset:0;background:var(--sl);pointer-events:none}
+.key .th{aspect-ratio:16/9;background:#000 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--on-surface-variant);font-size:var(--fs-title-l);font-weight:700;overflow:hidden}
 .key .th img{width:100%;height:100%;object-fit:cover;display:block;-webkit-user-drag:none;pointer-events:none}
 .key .th img:not([src]){visibility:hidden}
-.key .kn{padding:6px 7px 7px;font-size:12px;font-weight:600;line-height:1.2;min-height:2.6em;word-break:break-word}
-.key.pgm{border-color:var(--pgm);background:var(--pgm-dim)}
-.key.pvw{border-color:var(--pvw);background:var(--pvw-dim)}
-.key .tally{position:absolute;right:4px;top:4px;font-size:9px;font-weight:800;letter-spacing:.06em;padding:1px 4px;border-radius:3px}
-.key.pgm .tally{background:var(--pgm);color:#fff}.key.pvw .tally{background:var(--pvw);color:#06210f}
-.key.hit{border-color:var(--sel)}
+.key .kn{padding:6px 7px 7px;font-size:var(--fs-label-m);font-weight:600;line-height:1.2;min-height:2.6em;word-break:break-word}
+.key.pgm{border-color:var(--tally-pgm);background:var(--tally-pgm-dim)}
+.key.pvw{border-color:var(--tally-pvw);background:var(--tally-pvw-dim)}
+.key .tally{position:absolute;right:4px;top:4px;font-size:var(--fs-badge);font-weight:800;letter-spacing:.06em;padding:1px 4px;border-radius:var(--r-xs)}
+.key.pgm .tally{background:var(--tally-pgm);color:#fff}.key.pvw .tally{background:var(--tally-pvw);color:#06210f}
+.key.hit{border-color:var(--primary)}
 .key.all{border-style:dashed;background:transparent}
 .key[data-scene]{-webkit-touch-callout:none}  /* hold opens the projector sheet, not the phone's own menu */
-.key.holding{border-color:var(--sel)}
+.key.holding{border-color:var(--primary)}
 /* projector sheet: one row per screen of the OBS PC */
 .sheet .list{margin-bottom:4px}
-.prow .scr{width:46px;height:30px;flex:none;border:2px solid var(--line);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--dim)}
+.prow .scr{width:46px;height:30px;flex:none;border:2px solid var(--outline-variant);border-radius:var(--r-xs);display:flex;align-items:center;justify-content:center;font-size:var(--fs-label-m);font-weight:700;color:var(--on-surface-variant)}
 .prow .scr svg{width:18px;height:18px}
-.prow .tagm{font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--warn);margin-left:6px}
+.prow .tagm{font-size:var(--fs-badge);font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--warn);margin-left:6px}
 .key.all .th{background:transparent}
 
 /* camera tab */
@@ -139,101 +165,113 @@ h2 button.on{background:var(--sel);border-color:var(--sel);color:#fff}
 .chips::-webkit-scrollbar{display:none}
 #cams{position:relative}
 #camList{display:flex;gap:8px}
-.chip{flex:none;display:flex;align-items:center;gap:7px;padding:9px 14px;border-radius:999px;font-weight:600;font-size:14px;position:relative;z-index:1}
-.chip .dot{width:7px;height:7px;border-radius:50%;background:var(--pgm)}.chip .dot.ok{background:var(--pvw)}
+.chip{flex:none;display:flex;align-items:center;gap:7px;padding:9px 14px;border-radius:var(--r-full);font-weight:600;font-size:var(--fs-label-l);position:relative;z-index:1}
+.chip .dot{width:7px;height:7px;border-radius:50%;background:var(--error)}.chip .dot.ok{background:var(--tally-pvw)}
 .chip.sel{background:transparent;border-color:transparent}
-.chip .air{font-size:9px;font-weight:800;letter-spacing:.06em;padding:1px 4px;border-radius:3px;background:var(--pgm);color:#fff}
+.chip .air{font-size:var(--fs-badge);font-weight:800;letter-spacing:.06em;padding:1px 4px;border-radius:var(--r-xs);background:var(--tally-pgm);color:#fff}
 /* the chips row doubles as the page indicator for the swipeable picture: a highlight slides to the camera shown */
 /* White pill over the chips. It carries its own copy of the chip row in dark text (.indtext), shifted back by the
    pill's own offset and clipped to it, so a name is dark exactly where the pill covers it, even mid-slide. */
-#cams .ind{position:absolute;left:0;top:0;z-index:2;border-radius:999px;background:var(--text);pointer-events:none;overflow:hidden;will-change:transform,width;
+#cams .ind{position:absolute;left:0;top:0;z-index:2;border-radius:var(--r-full);background:var(--on-surface);pointer-events:none;overflow:hidden;will-change:transform,width;
   transition:transform .38s cubic-bezier(.22,.9,.28,1),width .38s cubic-bezier(.22,.9,.28,1)}
 #cams .indtext{position:absolute;display:flex;gap:8px;will-change:transform;transition:transform .38s cubic-bezier(.22,.9,.28,1)}
-#cams .indtext .chip{background:transparent;border-color:transparent;color:#141518}
+#cams .indtext .chip{background:transparent;border-color:transparent;color:var(--inverse-on-surface)}
 #cams .ind.drag,#cams .ind.drag .indtext{transition:none}  /* following a finger on the picture */
 #tabCam .stick{overflow:hidden}
 .camview{position:relative}
 #camMon{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;will-change:transform}
 #camMon img{-webkit-user-drag:none;pointer-events:none}
 .mon .tr{position:absolute;right:4px;top:4px;display:flex;gap:4px;align-items:center}
-.onair{display:none;font-size:10px;font-weight:800;letter-spacing:.06em;padding:1px 6px;border-radius:3px;background:var(--pgm);color:#fff;align-items:center;gap:4px}
+.onair{display:none;font-size:var(--fs-badge);font-weight:800;letter-spacing:.06em;padding:1px 6px;border-radius:var(--r-xs);background:var(--tally-pgm);color:#fff;align-items:center;gap:4px}
 .onair::before{content:"";width:6px;height:6px;border-radius:50%;background:#fff}
 .onair.show{display:flex}
-.peek{position:absolute;top:50%;transform:translateY(-50%);font-weight:700;font-size:15px;opacity:0;pointer-events:none;white-space:nowrap}
+.peek{position:absolute;top:50%;transform:translateY(-50%);font-weight:700;font-size:var(--fs-title-m);opacity:0;pointer-events:none;white-space:nowrap}
 .peek.r{right:50px}.peek.l{left:50px}  /* clear of the side arrows (they reach 40 px in) */
 /* an arrow each side (also tappable); faded after a few seconds untouched */
 .camnav{position:absolute;top:18%;bottom:18%;width:48px;z-index:2;padding:0;border:0;border-radius:0;background:none;color:#fff;opacity:.9;
   display:flex;align-items:center;justify-content:center;transition:opacity .6s,transform .15s}
-.camnav:active{background:none;opacity:1;transform:scale(.85);transition:none}
+.camnav{--sl:transparent!important}.camnav:active{background:none;opacity:1;transform:scale(.85);transition:none}
 .camnav.l{left:-6px}.camnav.r{right:-6px}
 .camnav svg{width:26px;height:26px;filter:drop-shadow(0 0 2px #000a) drop-shadow(0 1px 1px #0008)}
 .camview.idle .camnav{opacity:.28}
 /* Move | Presets: one panel, two faces of equal standing */
-.pseg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:12px;background:var(--panel)}
-.pseg button{border:0;border-radius:0;background:transparent;padding:10px 4px;font-weight:600;font-size:14px;color:var(--dim);display:flex;align-items:center;justify-content:center;gap:7px}
+.pseg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--outline);border-radius:var(--r-full);overflow:hidden;margin-top:12px;background:var(--surface-container)}
+.pseg button{border:0;border-radius:0;background:transparent;padding:10px 4px;font-weight:600;font-size:var(--fs-label-l);color:var(--on-surface-variant);display:flex;align-items:center;justify-content:center;gap:7px}
 .pseg button svg{width:18px;height:18px}
-.pseg button+button{border-left:1px solid var(--line)}
-.pseg button.sel{background:var(--key-hi);color:var(--text)}
+.pseg button+button{border-left:1px solid var(--outline)}
+.pseg button.sel{background:var(--primary-container);color:var(--on-primary-container)}
 .face{margin-top:10px;min-height:236px}
 .face h2{margin-top:0}
 .ctl{display:grid;grid-template-columns:1fr 80px;gap:var(--gap);align-items:stretch}
 .dpad{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:6px;aspect-ratio:1;max-width:260px;width:100%;margin:0 auto;align-self:center}
 .dpad button,.side button,#focusRow button{touch-action:none}  /* the finger belongs to the button: no scroll can cancel a move (see holdButton) */
-.dpad button{padding:0;display:flex;align-items:center;justify-content:center;border-radius:10px}
+.dpad button{padding:0;display:flex;align-items:center;justify-content:center;border-radius:var(--r-m)}
 .dpad button svg{width:28px;height:28px;transform:rotate(var(--r))}
-.dpad button.diag{background:var(--panel);color:var(--dim)}
+.dpad button.diag{background:var(--surface-container);color:var(--on-surface-variant)}
 .dpad button.diag svg{width:22px;height:22px}
-.dpad button.held,.side button.held,#focusRow button.held{background:var(--sel);border-color:var(--sel);color:#fff}
+.dpad button.held,.side button.held,#focusRow button.held{background:var(--primary);border-color:var(--primary);color:#fff}
 .dpad .mid svg{width:18px;height:18px;transform:none}
-.pad{position:relative;aspect-ratio:1;max-width:260px;width:100%;align-self:center;margin:0 auto;border-radius:50%;background:radial-gradient(circle,var(--key) 0 30%,var(--panel) 31% 100%);border:1px solid var(--line);touch-action:none}
-.pad::before,.pad::after{content:"";position:absolute;background:var(--line)}
+.pad{position:relative;aspect-ratio:1;max-width:260px;width:100%;align-self:center;margin:0 auto;border-radius:50%;background:radial-gradient(circle,var(--surface-container-high) 0 30%,var(--surface-container) 31% 100%);border:1px solid var(--outline-variant);touch-action:none}
+.pad::before,.pad::after{content:"";position:absolute;background:var(--outline-variant)}
 .pad::before{left:50%;top:10%;bottom:10%;width:1px}
 .pad::after{top:50%;left:10%;right:10%;height:1px}
-.knob{position:absolute;left:50%;top:50%;width:30%;height:30%;margin:-15% 0 0 -15%;border-radius:50%;background:var(--sel);box-shadow:0 4px 14px #0008;transition:transform .12s;pointer-events:none;z-index:1}
+.knob{position:absolute;left:50%;top:50%;width:30%;height:30%;margin:-15% 0 0 -15%;border-radius:50%;background:var(--primary);box-shadow:0 4px 14px #0008;transition:transform .12s;pointer-events:none;z-index:1}
 .pad.active .knob{transition:none}
 .side{display:flex;flex-direction:column;gap:var(--gap)}
-.side button{flex:1;padding:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--dim)}
-.side button svg{width:24px;height:24px;color:var(--text)}
+.side button{flex:1;padding:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:var(--fs-label-s);color:var(--on-surface-variant)}
+.side button svg{width:24px;height:24px;color:var(--on-surface)}
 .side button.held svg{color:#fff}.side button.held{color:#fff}
 #focusRow{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:var(--gap);margin-top:12px}
-#focusRow button{padding:10px 6px;font-weight:600;font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+#focusRow button{padding:10px 6px;font-weight:600;font-size:var(--fs-label-l);display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
 #focusRow button svg{width:16px;height:16px;flex:none}
-#btnAF.on{border-color:var(--sel);color:var(--sel-text)}
-.speed{display:flex;align-items:center;gap:10px;margin-top:var(--gap);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:ew-resize}
-.speed input{flex:1;accent-color:var(--sel);pointer-events:none}  /* driven by the row's own drag handler */
-.speed span{min-width:42px;text-align:right;font-variant-numeric:tabular-nums;color:var(--dim);font-size:13px}
-.speed .spl{display:flex;align-items:center;gap:7px;text-align:left;min-width:0;color:var(--text);font-weight:600}
-.speed .spl svg{width:18px;height:18px;color:var(--dim)}
+#btnAF.on{border-color:var(--primary);color:var(--on-primary-container)}
+.speed{display:flex;align-items:center;gap:10px;margin-top:var(--gap);background:var(--surface-container);border:1px solid var(--outline-variant);border-radius:var(--r-s);padding:10px 12px;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:ew-resize}
+.speed{position:relative}
+/* Speed slider (Material 3): a 16 px track, filled to the value, with a gap each side of a 4x44 px handle; the
+   value shows in a label above the handle while dragging. --p (0-100%) is set by ptz.js. */
+.speed input{flex:1;min-width:0;height:44px;margin:0;background:transparent;-webkit-appearance:none;appearance:none;pointer-events:none;--p:100%;
+  --tr:linear-gradient(to right,var(--primary) 0 calc(var(--p) - 6px),transparent calc(var(--p) - 6px) calc(var(--p) + 6px),var(--surface-container-highest) calc(var(--p) + 6px))}  /* driven by the row's own drag handler */
+.speed input::-webkit-slider-runnable-track{height:16px;border-radius:var(--r-s);background:var(--tr)}
+.speed input::-webkit-slider-thumb{-webkit-appearance:none;width:4px;height:44px;margin-top:-14px;border-radius:2px;background:var(--primary)}
+.speed input::-moz-range-track{height:16px;border-radius:var(--r-s);background:var(--tr)}
+.speed input::-moz-range-thumb{width:4px;height:44px;border:0;border-radius:2px;background:var(--primary)}
+.speed .bub{position:absolute;bottom:calc(100% - 4px);transform:translateX(-50%);min-width:48px;height:44px;padding:0 12px;border-radius:var(--r-full);
+  background:var(--inverse-surface);color:var(--inverse-on-surface);font-weight:600;font-size:var(--fs-label-l);display:flex;align-items:center;justify-content:center;
+  opacity:0;transition:opacity .12s;pointer-events:none;z-index:5}
+.speed.drag .bub{opacity:1}
+.speed span{min-width:42px;text-align:right;font-variant-numeric:tabular-nums;color:var(--on-surface-variant);font-size:var(--fs-label-l)}
+.speed .spl{display:flex;align-items:center;gap:7px;text-align:left;min-width:0;color:var(--on-surface);font-weight:600}
+.speed .spl svg{width:18px;height:18px;color:var(--on-surface-variant)}
 
 /* audio */
-.arow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:var(--gap);align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.arow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:var(--gap);align-items:center;padding:10px 0;border-bottom:1px solid var(--outline-variant)}
 .arow:last-child{border-bottom:0}
 .ainfo{min-width:0;display:flex;flex-direction:column;gap:6px}
 .atop{display:flex;align-items:baseline;gap:8px}
-.arow .n{flex:1;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.arow .db{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;min-width:48px;text-align:right}
+.arow .n{flex:1;font-weight:600;font-size:var(--fs-body-m);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arow .db{font-size:var(--fs-label-s);color:var(--on-surface-variant);font-variant-numeric:tabular-nums;min-width:48px;text-align:right}
 .meter{display:flex;flex-direction:column;gap:2px}
 /* -60..0 dB, OBS colours: green to -20 dB, yellow to -9 dB, red above */
-.mbar{position:relative;height:5px;border-radius:3px;overflow:hidden;background:linear-gradient(to right,#2fbf57 0 66.7%,#e2b33c 66.7% 85%,#e5372f 85%)}
+.mbar{position:relative;height:5px;border-radius:var(--r-xs);overflow:hidden;background:linear-gradient(to right,#2fbf57 0 66.7%,#e2b33c 66.7% 85%,#e5372f 85%)}
 .mbar .cv{position:absolute;inset:0;background:#0c0d10;transform-origin:right;transform:scaleX(1)}
 .mbar .hd{position:absolute;top:0;bottom:0;width:2px;margin-left:-2px;left:0;background:#fff;opacity:0}
 .meter.muted .mbar{filter:grayscale(1);opacity:.45}
 .meter.idle .mbar{opacity:.35}
-.mute{width:80px;padding:9px 6px;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px}
+.mute{width:80px;padding:9px 6px;font-size:var(--fs-label-l);font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px}
 .mute svg{width:16px;height:16px;flex:none}
 .mute.muted{background:var(--warn);border-color:var(--warn);color:#2a1a02}
-.amon{width:42px;height:38px;padding:0;display:flex;align-items:center;justify-content:center;color:var(--dim)}
+.amon{width:42px;height:38px;padding:0;display:flex;align-items:center;justify-content:center;color:var(--on-surface-variant)}
 .amon svg{width:18px;height:18px}
-.amon.on{background:var(--sel-dim);border-color:var(--sel);color:var(--sel-text)}
+.amon.on{background:var(--primary-container);border-color:var(--primary);color:var(--on-primary-container)}
 /* Listen: the Audio tab's main control, one bar for both states. Off: "Listen on this phone" and what it will play.
    On: filled blue with a stop key and a pulsing ring, "Stop listening". */
-.listen{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:10px 14px 10px 10px;min-height:60px;border-radius:12px;text-align:left;letter-spacing:0}
+.listen{display:flex;align-items:center;gap:12px;width:100%;margin-top:12px;padding:10px 14px 10px 10px;min-height:60px;border-radius:var(--r-m);text-align:left;letter-spacing:0}
 .listen .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.listen b{font-size:16px}.listen small{font-size:12px;color:var(--dim);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.listen .lic{flex:none;width:40px;height:40px;border-radius:50%;background:var(--key-hi);display:flex;align-items:center;justify-content:center;position:relative}
+.listen b{font-size:var(--fs-title-m)}.listen small{font-size:var(--fs-label-m);color:var(--on-surface-variant);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.listen .lic{flex:none;width:40px;height:40px;border-radius:50%;background:var(--surface-container-highest);display:flex;align-items:center;justify-content:center;position:relative}
 .listen .lic svg{width:20px;height:20px}
-.listen.on{background:var(--sel);border-color:var(--sel);color:#fff}.listen.on small{color:#dbe6ff}
-.listen.on .lic{background:#fff;color:var(--sel)}
+.listen.on{background:var(--primary);border-color:var(--primary);color:#fff}.listen.on small{color:#dbe6ff}
+.listen.on .lic{background:#fff;color:var(--primary)}
 .listen.on .lic::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid #fff;opacity:.6;animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.3}}
 
@@ -241,144 +279,334 @@ h2 button.on{background:var(--sel);border-color:var(--sel);color:#fff}
    pictures, so they never get mistaken for scenes. Feedback shows on the key itself (running, then done). */
 .dkeys{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--gap)}
 @media (min-width:480px){.dkeys{grid-template-columns:repeat(3,1fr)}}
-.dkey{min-height:76px;padding:10px 12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:6px;text-align:left;font-weight:700;font-size:14px;line-height:1.2;word-break:break-word;border-width:2px;position:relative;overflow:hidden}
-.dkey .ds{font-size:11px;font-weight:600;color:var(--dim);display:flex;align-items:center;gap:5px;min-height:14px}
+.dkey{min-height:76px;padding:10px 12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:6px;text-align:left;font-weight:700;font-size:var(--fs-label-l);line-height:1.2;word-break:break-word;border-width:2px;position:relative;overflow:hidden}
+.dkey .ds{font-size:var(--fs-label-s);font-weight:600;color:var(--on-surface-variant);display:flex;align-items:center;gap:5px;min-height:14px}
 .dkey .ds svg{width:13px;height:13px}
-.dkey.run{border-color:var(--sel);background:var(--sel-dim)}
-.dkey.run .ds{color:var(--sel-text)}
-.dkey.run::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:40%;background:var(--sel);animation:dkrun .9s ease-in-out infinite}
+.dkey.run{border-color:var(--primary);background:var(--primary-container)}
+.dkey.run .ds{color:var(--on-primary-container)}
+.dkey.run::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:40%;background:var(--primary);animation:dkrun .9s ease-in-out infinite}
 @keyframes dkrun{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
-.dkey.ok{border-color:var(--pvw)}.dkey.ok .ds{color:var(--pvw)}
+.dkey.ok{border-color:var(--tally-pvw)}.dkey.ok .ds{color:var(--tally-pvw)}
 .dkey.paused{border-style:dashed}.dkey.paused .ds{color:var(--warn)}
 .dgroup+.dgroup{margin-top:4px}
-.dkey.all{border-style:dashed;background:transparent;color:var(--dim)}
+.dkey.all{border-style:dashed;background:transparent;color:var(--on-surface-variant)}
 /* rows on the Buttons list page */
-.dico{width:40px;height:40px;flex:none;border-radius:8px;background:var(--key);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--dim)}
+.dico{width:40px;height:40px;flex:none;border-radius:var(--r-s);background:var(--surface-container-high);border:1px solid var(--outline-variant);display:flex;align-items:center;justify-content:center;color:var(--on-surface-variant)}
 .dico svg{width:18px;height:18px}
-.srow.run .dico{border-color:var(--sel);color:var(--sel-text)}.srow.run .suse small{color:var(--sel-text)}
-.srow.ok .dico{border-color:var(--pvw);color:var(--pvw)}.srow.ok .suse small{color:var(--pvw)}
+.srow.run .dico{border-color:var(--primary);color:var(--on-primary-container)}.srow.run .suse small{color:var(--on-primary-container)}
+.srow.ok .dico{border-color:var(--tally-pvw);color:var(--tally-pvw)}.srow.ok .suse small{color:var(--tally-pvw)}
 .srow .suse small.pz{color:var(--warn)}
 
 /* bottom tabs */
-nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);padding-bottom:var(--safe-b)}
-nav .wrap{display:grid;grid-template-columns:repeat(var(--tabs,3),1fr);height:60px;padding:0}
-nav button{background:none;border:none;border-radius:0;color:var(--dim);font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px}
-nav button:active{background:none}
-nav button svg{width:22px;height:22px}
-nav button.sel{color:var(--text)}nav button.sel svg{color:var(--sel)}
+/* phone: a floating pill, clear of the screen's rounded corners and the gesture bar (a departure from Material's
+   edge-to-edge bar, as iOS 26 does it); content scrolls behind it, so it carries its own fill, blur and shadow */
+nav{position:fixed;left:12px;right:12px;bottom:var(--navb);z-index:6;max-width:536px;margin:0 auto;border-radius:var(--r-full);
+  background:color-mix(in srgb,var(--surface-container-high) 88%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4);
+  border:1px solid var(--outline-variant);
+  box-shadow:0 2px 10px -2px #000c,0 -4px 14px -4px #0008}  /* kept inside the 12 px gap: the page (and its shadow) ends where the phone's own bar begins */
+nav .wrap{display:grid;grid-template-columns:repeat(var(--tabs,3),1fr);height:64px;padding:0 6px}
+/* tabs: icon over a word; the selected one's icon sits in a filled pill (as the PTZ_02 web UI's tab bar) */
+nav button,.railnav button{background:none;border:none;border-radius:0;color:var(--on-surface-variant);font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:var(--fs-label-m);padding:0 2px}
+nav button{--sl:transparent!important}  /* the bar shows press on its pill instead */
+nav .ic,.railnav .ic{width:56px;height:32px;border-radius:var(--r-l);align-items:center;justify-content:center;transition:background-color .15s}
+nav .ic svg,.railnav .ic svg{width:24px;height:24px}  /* beats .ic svg (1.2em), which drew them at 13 px */
+nav button.sel,.railnav button.sel{color:var(--on-surface)}
+nav button.sel .ic,.railnav button.sel .ic{background:var(--primary);color:#fff}
+nav button:active:not(.sel) .ic,.railnav button:active:not(.sel) .ic{background:var(--primary-container)}  /* pressed: a dim pill */
+/* phone: the chosen tab is a blue capsule round its icon and its name together, inset in the floating bar (as iOS 26) */
+nav button{margin:6px 0;border-radius:var(--r-full);transition:background-color .15s,color .15s}
+nav .ic{width:auto;height:auto;background:none!important}
+nav .wrap{position:relative}
+nav button{position:relative;z-index:1;transition:background-color .15s,color .38s}
+nav button.sel{color:#fff}
+/* the capsule itself slides under the tabs (placeNavInd in pages.js), with the camera chips' motion */
+nav .navind{position:absolute;left:0;top:6px;bottom:6px;border-radius:var(--r-full);background:var(--primary);pointer-events:none;opacity:0;
+  transition:transform .38s cubic-bezier(.22,.9,.28,1),width .38s cubic-bezier(.22,.9,.28,1)}
+nav .navind.jump{transition:none}
+nav button:active:not(.sel){background:var(--primary-container)}
 .tab{display:none}.tab.sel{display:block}
 
 /* sheets */
 .scrim{position:fixed;inset:0;background:#000a;z-index:40;display:none;align-items:flex-end;justify-content:center}
 .scrim.show{display:flex}
-.sheet{width:100%;max-width:560px;background:var(--panel);border-radius:16px 16px 0 0;border:1px solid var(--line);padding:18px 16px calc(18px + var(--safe-b));
+.sheet{width:100%;max-width:560px;background:var(--surface-container);border-radius:var(--r-xl) var(--r-xl) 0 0;border:1px solid var(--outline-variant);padding:18px 16px calc(18px + var(--safe-b));
   max-height:calc(100vh - 24px - var(--safe-t));max-height:calc(100dvh - 24px - var(--safe-t));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-.sheet h3{margin:0 0 4px;font-size:17px}
-.sheet p{margin:0 0 14px;color:var(--dim);font-size:14px;white-space:pre-line}
+.sheet h3{margin:0 0 4px;font-size:var(--fs-title-l)}
+.sheet p{margin:0 0 14px;color:var(--on-surface-variant);font-size:var(--fs-body-m);white-space:pre-line}
 /* something is happening, for how long unknown (Going live): a bar sliding across */
-.busy{position:relative;height:4px;margin:4px 0 6px;border-radius:2px;background:var(--key);overflow:hidden}
-.busy::after{content:"";position:absolute;inset:0 auto 0 0;width:40%;border-radius:2px;background:var(--pgm);animation:dkrun 1.1s ease-in-out infinite}
-.sheet .btns{position:sticky;bottom:calc(-18px - var(--safe-b));margin:0 -16px;padding:12px 16px;background:var(--panel);border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
+.busy{position:relative;height:4px;margin:4px 0 6px;border-radius:var(--r-full);background:var(--surface-container-high);overflow:hidden}
+.busy::after{content:"";position:absolute;inset:0 auto 0 0;width:40%;border-radius:var(--r-full);background:var(--tally-pgm);animation:dkrun 1.1s ease-in-out infinite}
+.sheet .btns{position:sticky;bottom:calc(-18px - var(--safe-b));margin:0 -16px;padding:12px 16px;background:var(--surface-container);border-top:1px solid var(--outline-variant);display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
 .sheet .btns.one{grid-template-columns:1fr}
 .sheet .btns button{font-weight:600}
-.sheet .danger{background:var(--pgm);border-color:var(--pgm);color:#fff;font-weight:700}
-.sheet .primary{background:var(--text);border-color:var(--text);color:#141518;font-weight:700}
+.sheet .danger{background:var(--tally-pgm);border-color:var(--tally-pgm);color:#fff;font-weight:700}
+.sheet .primary{background:var(--on-surface);border-color:var(--on-surface);color:var(--inverse-on-surface);font-weight:700}
 /* stream and recording sheet */
-.out{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.out{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--outline-variant)}
 .oname{display:flex;align-items:center;gap:10px;min-width:0}
-.oname>svg{width:20px;height:20px;flex:none;color:var(--dim)}
-.oname b{display:block;font-size:15px}.oname span{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
-.oname .live{color:var(--pgm);font-weight:600}.oname .warn{color:var(--warn);font-weight:600}
-.hold{position:relative;overflow:hidden;width:136px;padding:12px 8px;font-weight:700;font-size:13px;touch-action:none}
-.hold .fill{position:absolute;inset:0;background:var(--pgm);transform-origin:left;transform:scaleX(0)}
+.oname>svg{width:20px;height:20px;flex:none;color:var(--on-surface-variant)}
+.oname b{display:block;font-size:var(--fs-title-m)}.oname span{font-size:var(--fs-label-m);color:var(--on-surface-variant);font-variant-numeric:tabular-nums}
+.oname .live{color:var(--tally-pgm);font-weight:600}.oname .warn{color:var(--warn);font-weight:600}
+.hold{position:relative;overflow:hidden;width:136px;padding:12px 8px;font-weight:700;font-size:var(--fs-label-l);touch-action:none}
+.hold .fill{position:absolute;inset:0;background:var(--tally-pgm);transform-origin:left;transform:scaleX(0)}
 .hold span{position:relative}
-.hold.go{background:var(--text);color:#141518;border-color:var(--text)}
-.ostats{font-size:12px;color:var(--dim);margin:4px 0 0;font-variant-numeric:tabular-nums}
+.hold.go{background:var(--on-surface);color:var(--inverse-on-surface);border-color:var(--on-surface)}
+.ostats{font-size:var(--fs-label-m);color:var(--on-surface-variant);margin:4px 0 0;font-variant-numeric:tabular-nums}
 /* form fields (YouTube sheet, connection page) */
 .field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
-.field label{font-size:12px;color:var(--dim)}
-.field input,.field textarea,.field select{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:11px}
+.field label{font-size:var(--fs-label-m);color:var(--on-surface-variant)}
+.field input,.field textarea,.field select{font:inherit;color:var(--on-surface);background:var(--surface);border:1px solid var(--outline-variant);border-radius:var(--r-s);padding:11px}
 .field textarea{resize:vertical;min-height:72px}
 .ytrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ytrow .field{min-width:0}.ytrow select{width:100%}
-.tog{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+.tog{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--outline-variant);cursor:pointer}
 .tog>span{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
-.tog small{font-size:12px;color:var(--dim)}
-.sw{appearance:none;-webkit-appearance:none;flex:none;width:44px;height:26px;border-radius:999px;background:var(--key);border:1px solid var(--line);position:relative;cursor:pointer;transition:background .15s;margin:0}
-.sw::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#c9cbd1;transition:transform .15s}
-.sw:checked{background:var(--sel);border-color:var(--sel)}
-.sw:checked::after{transform:translateX(18px);background:#fff}
-.toast{position:fixed;left:50%;bottom:calc(76px + var(--safe-b));transform:translateX(-50%);background:#33353c;color:var(--text);padding:10px 16px;border-radius:10px;z-index:60;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
-.toast.show{opacity:1}
-.toast.err{background:#5c1a1d}
+.tog small{font-size:var(--fs-label-m);color:var(--on-surface-variant)}
+/* switch (Material 3): 52x32 track; handle 16 px off, 24 px on, 28 px while pressed */
+.sw{appearance:none;-webkit-appearance:none;flex:none;width:52px;height:32px;border-radius:var(--r-full);background:var(--surface-container-highest);border:2px solid var(--outline);position:relative;cursor:pointer;transition:background .15s,border-color .15s;margin:0}
+.sw::after{content:"";position:absolute;left:6px;top:6px;width:16px;height:16px;border-radius:50%;background:var(--outline);transition:all .15s}
+.sw:checked{background:var(--primary);border-color:var(--primary)}
+.sw:checked::after{left:22px;top:2px;width:24px;height:24px;background:#fff}
+.sw:active::after{left:0;top:0;width:28px;height:28px}
+.sw:checked:active::after{left:20px}
+/* messages (Material 3 snackbar): light on the dark app; a problem in the error colours, with Dismiss and maybe Retry */
+.toast{position:fixed;left:50%;bottom:calc(64px + var(--navb) + 12px);transform:translateX(-50%);display:flex;align-items:center;gap:4px;min-height:48px;
+  width:max-content;max-width:min(560px,calc(100vw - 24px));padding:6px 8px 6px 16px;border-radius:var(--r-xs);background:var(--inverse-surface);color:var(--inverse-on-surface);
+  z-index:60;font-size:var(--fs-body-m);opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s;box-shadow:0 6px 18px #0008}
+.toast.show{opacity:1;visibility:visible;transition:opacity .2s}
+.toast .tm{flex:1;min-width:0;padding:6px 8px 6px 0}
+.toast:not(:has(button)){padding-right:16px}
+.toast button{flex:none;background:transparent;border:0;border-radius:var(--r-full);padding:10px 12px;font-weight:700;font-size:var(--fs-label-l);color:inherit}
+.toast.err{background:var(--error-container);color:var(--on-error-container)}
+.toast:not(.err){pointer-events:none}  /* news only: taps go through to the app under it */
 
 /* ⋮ menu */
-.menu{position:fixed;top:calc(var(--hh) + var(--safe-t) - 4px);right:max(8px,calc((100vw - 560px)/2 + 8px));width:270px;max-width:calc(100vw - 16px);background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 14px 34px #000b;z-index:30;overflow:hidden}
+.menu{position:fixed;top:calc(var(--hh) + var(--safe-t) - 4px);right:max(8px,calc((100vw - var(--mw))/2 + 8px));width:270px;max-width:calc(100vw - 16px);background:var(--surface-container);border:1px solid var(--outline-variant);border-radius:var(--r-m);box-shadow:0 14px 34px #000b;z-index:30;overflow:hidden}
 /* stats block: three figures, then any warnings as label/value rows inside the same block (one divider below it) */
-.mstatsw{border-bottom:1px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.mstatsw{border-bottom:1px solid var(--outline-variant);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
 .mstats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;font-variant-numeric:tabular-nums}
-.mstats b{display:block;font-size:15px}.mstats span{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
-.mstats-x{display:flex;flex-direction:column;gap:3px;padding-top:8px;border-top:1px solid var(--line)}
-.mstats-x div{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--dim)}
+.mstats b{display:block;font-size:var(--fs-title-m)}.mstats span{font-size:var(--fs-badge);color:var(--on-surface-variant);text-transform:uppercase;letter-spacing:.06em}
+.mstats-x{display:flex;flex-direction:column;gap:3px;padding-top:8px;border-top:1px solid var(--outline-variant)}
+.mstats-x div{display:flex;justify-content:space-between;gap:10px;font-size:var(--fs-label-m);color:var(--on-surface-variant)}
 .mstats-x b{font-weight:600;color:var(--warn);font-variant-numeric:tabular-nums}
-.mi{display:flex;align-items:center;gap:10px;width:100%;padding:12px;background:transparent;border:0;border-radius:0;text-align:left;font-size:14px;cursor:pointer;position:relative}
-.mi:active{background:var(--key)}
-.mi+.mi{border-top:1px solid var(--line)}
-.mi>svg{width:18px;height:18px;color:var(--dim);flex:none}
-.mi .grow{flex:1;min-width:0}.mi small{display:block;font-size:11px;color:var(--dim)}
+.mi{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:8px 12px;background:transparent;border:0;border-radius:0;text-align:left;font-size:var(--fs-body-m);cursor:pointer;position:relative}
+.mi>svg{width:24px;height:24px;color:var(--on-surface-variant);flex:none}
+.mi .grow{flex:1;min-width:0}.mi small{display:block;font-size:var(--fs-label-s);color:var(--on-surface-variant)}
 .mi .bdot{width:8px;height:8px;border-radius:50%;background:var(--warn)}
 
 /* full-screen pages: settings, connection, scenes */
-.page{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .22s ease;visibility:hidden;padding-top:var(--safe-t)}
+.page{--mw:560px;position:fixed;inset:0;background:var(--surface);z-index:20;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .22s ease;visibility:hidden;padding-top:var(--safe-t)}
 .page.show{transform:none;visibility:visible}
 #pg2{z-index:21}
-.ph{flex:none;border-bottom:1px solid var(--line)}
+.ph{flex:none;border-bottom:1px solid var(--outline-variant)}
 .ph .wrap{display:flex;align-items:center;gap:6px;height:var(--hh);padding-left:6px}
-.ph h3{margin:0;font-size:17px;font-weight:600;flex:1}
-.ph .back{background:transparent;border:0;padding:8px;color:var(--text);display:flex}
+.ph h3{margin:0;font-size:var(--fs-title-l);font-weight:600;flex:1}
+.ph .back{background:transparent;border:0;padding:8px;color:var(--on-surface);display:flex}
 .ph .back svg{width:22px;height:22px}
-.ph .act{font-size:13px;padding:6px 10px}
+.ph .act{font-size:var(--fs-body-m);padding:6px 10px}
 .pbody{flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .pbody .wrap{padding-bottom:calc(28px + var(--safe-b))}
-.sl{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);margin:20px 4px 7px;display:flex;align-items:center;gap:6px}
+.sl{font-size:var(--fs-label-s);font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--on-surface-variant);margin:20px 4px 7px;display:flex;align-items:center;gap:6px}
 .sl svg{width:14px;height:14px;flex:none}
-.sl .who{text-transform:none;letter-spacing:0;font-weight:600;font-size:10px;padding:1px 6px;border-radius:4px;border:1px solid var(--line)}
-.list{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.list>*+*{border-top:1px solid var(--line)}
-.row{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:10px 12px;background:transparent;border:0;border-radius:0;text-align:left;font-size:15px;cursor:pointer}
-.row:active{background:var(--key)}
-.row .grow{flex:1;min-width:0}.row small{display:block;font-size:12px;color:var(--dim);margin-top:2px}
-.row .v{color:var(--dim);font-size:14px;white-space:nowrap}
-.row.nav::after{content:"";width:7px;height:7px;border:solid var(--dim);border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 4px 0 2px;flex:none}
-.row .cdot{width:8px;height:8px;border-radius:50%;background:var(--pvw);flex:none}.row .cdot.off{background:var(--pgm)}
-div.row{cursor:default}div.row:active{background:transparent}
+.sl .who{text-transform:none;letter-spacing:0;font-weight:600;font-size:var(--fs-badge);padding:1px 6px;border-radius:var(--r-xs);border:1px solid var(--outline-variant)}
+.list{background:var(--surface-container);border:1px solid var(--outline-variant);border-radius:var(--r-m);overflow:hidden}
+.list>*+*{border-top:1px solid var(--outline-variant)}
+.row{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:10px 12px;background:transparent;border:0;border-radius:0;text-align:left;font-size:var(--fs-body-l);cursor:pointer}
+.row .grow{flex:1;min-width:0}.row small{display:block;font-size:var(--fs-label-m);color:var(--on-surface-variant);margin-top:2px}
+.row .v{color:var(--on-surface-variant);font-size:var(--fs-body-m);white-space:nowrap}
+.row.nav::after{content:"";width:7px;height:7px;border:solid var(--on-surface-variant);border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 4px 0 2px;flex:none}
+.row .cdot{width:8px;height:8px;border-radius:50%;background:var(--tally-pvw);flex:none}.row .cdot.off{background:var(--error)}
+div.row{cursor:default}
 .rowx{padding:12px}
-.rowx>b{font-weight:500;font-size:15px}
-.seg{display:grid;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:8px}
-.seg button{border:0;border-radius:0;background:transparent;padding:10px 4px;font-size:13px;font-weight:600;color:var(--dim)}
-.seg button+button{border-left:1px solid var(--line)}
-.seg button.sel{background:var(--key-hi);color:var(--text)}
-.foot{font-size:12px;color:var(--dim);margin:7px 4px 0;line-height:1.4}
-.updc{display:flex;align-items:center;gap:10px;margin-top:14px;padding:12px;background:var(--panel);border:1px solid var(--warn);border-radius:10px;font-size:13px}
-.updc div{flex:1;min-width:0}.updc b{display:block;font-size:15px}.updc span{color:var(--dim)}
-.updc button{padding:9px 14px;font-weight:700;background:var(--text);color:#141518;border-color:var(--text);flex:none}
+.rowx>b{font-weight:500;font-size:var(--fs-title-m)}
+.seg{display:grid;border:1px solid var(--outline);border-radius:var(--r-full);overflow:hidden;margin-top:8px}
+.seg button{border:0;border-radius:0;background:transparent;padding:10px 4px;font-size:var(--fs-label-l);font-weight:600;color:var(--on-surface-variant)}
+.seg button+button{border-left:1px solid var(--outline)}
+.seg button.sel{background:var(--primary-container);color:var(--on-primary-container)}
+.foot{font-size:var(--fs-label-m);color:var(--on-surface-variant);margin:7px 4px 0;line-height:1.4}
+.updc{display:flex;align-items:center;gap:10px;margin-top:14px;padding:12px;background:var(--surface-container);border:1px solid var(--warn);border-radius:var(--r-m);font-size:var(--fs-body-m)}
+.updc div{flex:1;min-width:0}.updc b{display:block;font-size:var(--fs-title-m)}.updc span{color:var(--on-surface-variant)}
+.updc button{padding:9px 14px;font-weight:700;background:var(--on-surface);color:var(--inverse-on-surface);border-color:var(--on-surface);flex:none}
 .flist{padding:12px 12px 0}
 .qr{display:flex;gap:12px;align-items:center;padding:12px}
-.qr>svg{width:44px;height:44px;flex:none;color:var(--dim)}
-.qr p{margin:0;font-size:13px;color:var(--dim)}.qr b{color:var(--text);display:block;font-size:15px;margin-bottom:2px}
-.wide{width:100%;margin-top:12px;padding:13px;font-weight:700;background:var(--text);color:#141518;border-color:var(--text)}
+.qr>svg{width:44px;height:44px;flex:none;color:var(--on-surface-variant)}
+.qr p{margin:0;font-size:var(--fs-body-m);color:var(--on-surface-variant)}.qr b{color:var(--on-surface);display:block;font-size:var(--fs-title-m);margin-bottom:2px}
+.wide{width:100%;margin-top:12px;padding:13px;font-weight:700;background:var(--on-surface);color:var(--inverse-on-surface);border-color:var(--on-surface)}
 details.hand{margin-top:14px}
-details.hand summary{cursor:pointer;font-size:14px;color:var(--dim);padding:6px 4px;list-style:none}
+details.hand summary{cursor:pointer;font-size:var(--fs-body-m);color:var(--on-surface-variant);padding:6px 4px;list-style:none}
 details.hand summary::-webkit-details-marker{display:none}
 details.hand summary::before{content:"▸ "}details.hand[open] summary::before{content:"▾ "}
-.find{font:inherit;width:100%;margin:12px 0 10px;padding:11px 12px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.find{font:inherit;width:100%;margin:12px 0 10px;padding:11px 12px;color:var(--on-surface);background:var(--surface-container);border:1px solid var(--outline-variant);border-radius:var(--r-s)}
 .srow{display:flex;align-items:center}
-.suse{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:8px 10px;background:transparent;border:0;border-radius:0;text-align:left;font-size:15px;font-weight:500}
-.suse small{display:block;font-size:11px;font-weight:600}
-.srow.pgm .suse small{color:var(--pgm)}.srow.pvw .suse small{color:var(--pvw)}
-.sth{width:64px;flex:none;aspect-ratio:16/9;border-radius:4px;overflow:hidden;background:#000;outline:2px solid transparent;outline-offset:-2px}
+.suse{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:8px 10px;background:transparent;border:0;border-radius:0;text-align:left;font-size:var(--fs-body-l);font-weight:500}
+.suse small{display:block;font-size:var(--fs-label-s);font-weight:600}
+.srow.pgm .suse small{color:var(--tally-pgm)}.srow.pvw .suse small{color:var(--tally-pvw)}
+.sth{width:64px;flex:none;aspect-ratio:16/9;border-radius:var(--r-xs);overflow:hidden;background:#000;outline:2px solid transparent;outline-offset:-2px}
 .sth img{width:100%;height:100%;object-fit:cover;display:block}
 .sth img:not([src]){visibility:hidden}
-.srow.pgm .sth{outline-color:var(--pgm)}.srow.pvw .sth{outline-color:var(--pvw)}
-.star{width:48px;height:48px;flex:none;display:flex;align-items:center;justify-content:center;background:transparent;border:0;color:var(--dim);padding:0}
+.srow.pgm .sth{outline-color:var(--tally-pgm)}.srow.pvw .sth{outline-color:var(--tally-pvw)}
+.star{width:48px;height:48px;flex:none;display:flex;align-items:center;justify-content:center;background:transparent;border:0;color:var(--on-surface-variant);padding:0}
 .star svg{width:20px;height:20px}.star.on{color:var(--warn)}
-@media (prefers-reduced-motion:reduce){.page,.chip,#cams .ind{transition:none}.listen.on .lic::after,.dkey.run::after{animation:none}.busy::after{animation:pulse 1.6s ease-in-out infinite;width:100%}}
+/* header figures and the side rail's tabs: only on a tablet or computer (below) */
+.hstats{display:none}
+.railnav{display:none}
+.rail,#mixSlot{display:contents}  /* phone: the rail and the mixer slot are invisible wrappers */
+.pscrim{display:none;position:fixed;inset:0;z-index:19;background:#0009}
+.cols,.col{display:block}  /* settings columns: side by side on a tablet or computer (below) */
+kbd{font:var(--fs-label-m)/1.5 ui-monospace,Consolas,monospace;border:1px solid var(--outline-variant);border-bottom-width:2px;border-radius:var(--r-xs);padding:1px 7px;color:var(--on-surface);background:var(--surface);white-space:nowrap}
+
+/* ---------- wide: tablet or computer (keep in step with WIDE in ui.js) ----------
+   The Switcher always shows on the left; Camera, Audio and Buttons share a rail on the right with its own tabs,
+   in place of the bottom bar. docs/tablet-desktop-concept.md has the reasoning. */
+@media (min-width:700px) and (min-height:560px){
+  :root{--mw:1680px;--rail:360px}
+  body{padding-bottom:0}
+  nav{display:none}
+  header .wrap{padding:0 20px;gap:10px}
+  .health{padding:8px 20px}
+  main.wrap{display:grid;grid-template-columns:minmax(0,1fr) var(--rail);grid-template-areas:"down down" "live rail" "mix rail";
+    grid-template-rows:auto auto 1fr;column-gap:16px;align-items:start;padding:0 20px 20px}
+  .down{grid-area:down}
+  #tabLive{grid-area:live;min-width:0}
+  #tabLive .stick{margin:0;padding:12px 0 10px}
+  #scenes{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+  .rail{display:block;grid-area:rail;position:sticky;top:calc(var(--hh) + 12px);margin-top:12px;max-height:calc(100vh - var(--hh) - 24px);max-height:calc(100dvh - var(--hh) - 24px);
+    overflow-y:auto;overscroll-behavior:contain;background:var(--surface-container);border:1px solid var(--outline-variant);border-radius:var(--r-m);padding:12px 14px 16px;scrollbar-width:thin}
+  /* the rail's own tabs (Material tabs: they switch the panel below them, so an underline, not a nav-bar pill):
+     equal sections across the panel, 48 tall, icon beside its word, the chosen one coloured with a 3 px line under it.
+     They stay at the top while the panel scrolls. */
+  .railnav{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;height:48px;margin:-12px -14px 0;padding:0;border-bottom:1px solid var(--outline-variant);
+    position:sticky;top:-12px;z-index:2;background:var(--surface-container);border-radius:var(--r-m) var(--r-m) 0 0}
+  .railnav[hidden]{display:none}
+  .railnav button{flex-direction:row;height:48px;padding:0 8px;border-radius:0;font-size:var(--fs-label-l);font-weight:600;color:var(--on-surface-variant)}
+  .railnav button:first-child{border-top-left-radius:12px}.railnav button:last-child{border-top-right-radius:12px}
+  .railnav .tl{position:relative;display:flex;align-items:center;gap:8px;height:100%}
+  .railnav .ic{width:auto;height:auto;border-radius:0;background:none!important}
+  .railnav .ic svg{width:24px;height:24px}
+  .railnav button.sel{color:var(--on-primary-container)}
+  .railnav button.sel .tl::after{content:"";position:absolute;left:2px;right:2px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--on-primary-container)}
+  .rail .stick{position:static;margin:0;padding:10px 0 0;box-shadow:none;background:none}
+  .rail .chips{padding-top:10px}
+  .rail .keys{grid-template-columns:repeat(3,1fr)}
+  .rail .dkeys{grid-template-columns:repeat(2,1fr)}
+  .rail .ctl{grid-template-columns:1fr 72px}
+  .rail .dpad,.rail .pad{max-width:220px}
+  .rail .listen{margin-top:10px}
+  .rail h2:first-child{margin-top:12px}
+  /* a mouse can hover */
+  /* hover is the shared state layer (top of the file) */
+  /* sheets become dialogs in the middle of the screen */
+  .scrim{align-items:center;padding:24px}
+  /* Material basic dialog: 280-560 wide, 28 px corners, 24 px padding, its buttons at the right with the confirming one last */
+  .sheet{border-radius:var(--r-xl);min-width:280px;max-width:560px;max-height:calc(100dvh - 48px);padding:24px 24px 24px}
+  .sheet h3{font-size:var(--fs-headline-s);margin-bottom:12px}
+  .sheet .btns{bottom:-24px;margin:0 -24px;padding:16px 24px 24px;border-top:none;border-radius:0 0 var(--r-xl) var(--r-xl);display:flex;justify-content:flex-end;gap:8px}
+  .sheet .btns button{min-width:96px;padding-left:20px;padding-right:20px}
+  .toast{bottom:24px}
+  /* full-screen pages (Settings, Connection, the scene and button lists) become a window over the app */
+  .page{--mw:none;inset:auto;left:50%;top:50%;width:min(980px,calc(100vw - 48px));max-height:min(860px,calc(100dvh - 48px));padding-top:0;
+    border:1px solid var(--outline-variant);border-radius:var(--r-xl);overflow:hidden;background:var(--surface);
+    transform:translate(-50%,-48%);opacity:0;transition:transform .18s ease,opacity .18s ease,visibility 0s .18s;box-shadow:0 24px 60px #000c}
+  .page.show{transform:translate(-50%,-50%);opacity:1;transition:transform .18s ease,opacity .18s ease}
+  body:has(.page.show) .pscrim{display:block}  /* dims the app behind; a click on it closes the window */
+  .ph .wrap,.pbody .wrap{padding-left:24px;padding-right:24px}
+  .pbody{min-height:0}.pbody .wrap{padding-bottom:24px}
+  .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;align-items:start}
+  .cols .updc{margin-top:20px}
+}
+/* tablet upright: the pictures and TAKE across the top, scenes left, rail right */
+@media (min-width:700px) and (max-width:899px) and (min-height:560px){
+  :root{--rail:340px}
+  main.wrap{grid-template-areas:"down down" "stick stick" "h2 rail" "keys rail" "mix rail";grid-template-rows:auto auto auto auto 1fr}
+  #tabLive.sel{display:contents}
+  #tabLive .stick{grid-area:stick;position:static;box-shadow:none}
+  #tabLive>h2{grid-area:h2;flex-wrap:wrap}
+  #scenes{grid-area:keys;grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+  .rail{grid-row:3/6}
+}
+/* ---------- desk: a computer or a big tablet sideways (keep in step with DESK in ui.js) ----------
+   The rail holds Camera and Buttons; the Audio mixer is a strip under the scenes that never goes away. */
+@media (min-width:1200px) and (min-height:560px){
+  :root{--rail:480px}
+  /* Camera: controls in a column on the left, presets beside them (no Move | Presets switch) */
+  #tabCam.sel{display:grid;grid-template-columns:184px minmax(0,1fr);column-gap:12px;align-items:start;
+    grid-template-areas:"chips chips" "stick stick" "move presets" "focus presets" "speed presets" ". presets";grid-template-rows:auto auto auto auto auto 1fr}
+  #tabCam .chips{grid-area:chips}#tabCam .stick{grid-area:stick}#tabCam .pseg{display:none}
+  #faceMove{grid-area:move;min-height:0;margin-top:10px}
+  .rail #faceMove .dpad{gap:5px}.rail #faceMove .dpad button svg{width:22px;height:22px}
+  #facePresets{grid-area:presets;min-height:0;margin-top:10px}
+  #tabCam .camview .mon{max-height:30vh;max-height:30dvh}
+  #facePresets h2{margin:0 0 8px;flex-wrap:wrap}
+  #focusRow{grid-area:focus;grid-template-columns:1fr 1.5fr 1fr;gap:5px;margin-top:8px}
+  #focusRow button{font-size:var(--fs-label-m);padding:8px 2px;gap:3px}#focusRow button svg{display:none}
+  #tabCam .speed{grid-area:speed;padding:9px 10px;gap:8px}#tabCam .speed .spl{font-size:var(--fs-label-m);flex:none}#tabCam .speed .spl svg{display:none}#tabCam .speed input{min-width:0}#tabCam .speed span{min-width:36px}
+  .rail #faceMove .ctl{grid-template-columns:1fr}
+  .rail #faceMove .dpad,.rail #faceMove .pad{max-width:184px}
+  .rail #faceMove .side{flex-direction:row}.rail #faceMove .side button{min-height:0;padding:7px 4px;flex-direction:row;gap:5px;font-size:var(--fs-label-m)}.rail #faceMove .side button svg{width:18px;height:18px}
+  .rail #facePresets .keys{grid-template-columns:repeat(2,minmax(0,1fr))}
+  /* a finger (a big tablet sideways): keep the compact buttons at least 48 tall */
+  @media (pointer:coarse){#focusRow button,.rail #faceMove .side button{min-height:48px}#tabCam .speed{min-height:48px}}
+}
+/* desk, tall enough for the camera controls: the rail fills the height and only the presets scroll */
+@media (min-width:1200px) and (min-height:760px){
+  .rail:has(#tabCam.sel){display:flex;flex-direction:column;height:calc(100vh - var(--hh) - 24px);height:calc(100dvh - var(--hh) - 24px);overflow:hidden}
+  .rail #tabCam.sel{flex:1;min-height:0}
+  #facePresets{align-self:stretch;display:flex;flex-direction:column}
+  #facePresets h2{flex:none}
+  #presets{flex:1;min-height:0;overflow-y:auto;grid-auto-rows:max-content;overscroll-behavior:contain;align-content:start;scrollbar-width:thin;padding-right:2px}
+  .hstats{display:flex;gap:14px;font-size:var(--fs-label-m);color:var(--on-surface-variant);font-variant-numeric:tabular-nums;white-space:nowrap;margin-right:6px}
+  .hstats[hidden]{display:none}
+  .hstats b{color:var(--on-surface);font-weight:600}
+  /* pinned to the bottom edge: scenes scroll under it, the mixer never leaves the screen */
+  #mixSlot{display:block;grid-area:mix;position:sticky;bottom:0;z-index:3;margin-top:2px;padding:12px 0 16px;background:var(--surface);box-shadow:0 -10px 12px -12px #000}
+  main.wrap:has(#mixSlot #tabAudio.sel){padding-bottom:0}
+  #mixSlot #tabAudio.sel{display:grid;grid-template-columns:240px minmax(0,1fr);grid-template-areas:"h2 h2" "listen audio" "note audio";gap:0 16px;align-items:start;
+    background:var(--surface-container);border:1px solid var(--outline-variant);border-radius:var(--r-m);padding:4px 14px 12px;max-height:34vh;max-height:34dvh;overflow-y:auto;scrollbar-width:thin}
+  #mixSlot #tabAudio:has(#btnListen[hidden]){grid-template-columns:minmax(0,1fr);grid-template-areas:"h2" "audio"}
+  #mixSlot #tabAudio>h2{grid-area:h2;margin:10px 0 8px}
+  #mixSlot .listen{grid-area:listen;margin:0}
+  #mixSlot .note{grid-area:note;margin:8px 2px 0}
+  #mixSlot #audio{grid-area:audio;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+  #mixSlot .arow{border:1px solid var(--outline-variant);border-radius:var(--r-m);padding:8px 10px;background:var(--surface)}
+  #mixSlot .arow:last-child{border-bottom:1px solid var(--outline-variant)}
+  #mixSlot .mute{width:72px}
+  #scenes{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+}
+@media (prefers-reduced-motion:reduce){.page,.chip,#cams .ind,nav .navind{transition:none}.listen.on .lic::after,.dkey.run::after{animation:none}.busy::after{animation:pulse 1.6s ease-in-out infinite;width:100%}}
+
+/* ---------- buttons (Material 3, fully round). Each kind of button has one job:
+   filled white = the main action (TAKE, the confirming button, Start OBS, Update); filled blue = a switch that's on
+   (Auto switch, Listen, favourites); tonal = a per-row switch that's on (headphones, Auto focus); outlined = Go live and
+   Record while off; text = Cancel, Done, Show all, Clear stars. Keys (scenes, presets, dock buttons, the camera pad) are
+   not buttons in this sense and keep their small corners. ---------- */
+.tag,h2 button,#focusRow button,.mute,.amon,.sheet .btns button,.hold,.down button,.updc button,.wide,.ph .act,.listen,
+.icon-btn,.ph .back,.star,.out .hold{border-radius:var(--r-full)}
+/* TAKE and Auto switch: the switcher's two big keys stay squarer (Material's "square" button shape, 12 px) */
+.take button{border-radius:var(--r-m)}
+/* dock buttons (Buttons tab): actions, not pictures, so rounder than the scene keys: Material's square shape at medium size, 16 px */
+.dkey{border-radius:var(--r-l)}
+/* the name centred in the button; its status (running, done, paused) along the bottom edge, in padding kept free for it */
+.dkey{align-items:center;justify-content:center;text-align:center;padding:22px 12px}
+.dkey .ds{position:absolute;left:8px;right:8px;bottom:7px;justify-content:center}
+.tag.act{background:transparent}
+h2 button:not(.on),.ph .act,.sheet .btns button:not(.primary):not(.danger){background:transparent;border-color:transparent;color:var(--on-primary-container)}
+#btnAF.on{background:var(--primary-container);border-color:var(--primary-container);color:var(--on-primary-container)}
+.amon.on{border-color:var(--primary-container)}
+.sheet .btns button{min-height:40px;padding:8px 16px}
+@media (min-width:1200px) and (min-height:560px){.rail #faceMove .side button{border-radius:var(--r-full)}
+  /* the narrow camera column: "Speed" and its value on one line, the track full width under them */
+  #tabCam .speed{flex-wrap:wrap;row-gap:0;padding-bottom:2px}#tabCam .speed .spl{flex:1}#tabCam .speed input{order:3;flex-basis:100%}}
+
+/* ---------- desk, tall: an app window, not a page. Nothing scrolls the window itself; each area scrolls on its own:
+   the scenes between TAKE and the mixer, the presets in the rail (keep in step with the 760 px rule above). ---------- */
+@media (min-width:1200px) and (min-height:760px){
+  body{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+  header{flex:none}
+  main.wrap{flex:1;min-height:0;width:100%;grid-template-rows:auto minmax(0,1fr) auto;padding-bottom:0}
+  .rail{grid-row:2/4;position:static;align-self:stretch;max-height:none;height:auto;margin-bottom:16px}
+  .rail:has(#tabCam.sel){height:auto}
+  #tabLive.sel{display:flex;flex-direction:column;min-height:0;align-self:stretch}
+  #tabLive .stick,#tabLive>h2{flex:none}
+  #scenes{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;align-content:start;grid-auto-rows:max-content;scrollbar-width:thin;
+    margin:0 -4px;padding:2px 4px 8px}  /* room for the keys' focus ring inside the scroll area */
+  #mixSlot{position:static;box-shadow:none;padding-top:4px}
+}

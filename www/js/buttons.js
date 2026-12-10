@@ -74,4 +74,4 @@ function openDock(){
       runDock(u.dataset.run,st=>{row.classList.toggle("run",st==="run");row.classList.toggle("ok",st==="ok");
         sm.textContent=st==="run"?"Running…":st==="ok"?"Done":rest})}}})}
 // edits in OBS reach the collection file when OBS saves it: look again while the tab is open
-setInterval(()=>{if(obs.ready&&!document.hidden&&S.tab==="tabButtons")loadDock()},15000);
+setInterval(()=>{if(obs.ready&&!document.hidden&&shown("tabButtons"))loadDock()},15000);

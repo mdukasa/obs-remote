@@ -5,6 +5,24 @@ release notes (the phone's Update prompt shows them), so write it for the people
 
 ## Unreleased
 
+**Tablet and computer layout**
+- On a tablet or a computer, the Switcher (Preview, Program, TAKE and the scenes) stays on screen. Camera, Audio and Buttons share a panel beside it with its own tabs, in place of the bottom bar. Each device remembers which of those tabs it was on.
+- On a computer-sized screen the audio mixer sits along the bottom and never leaves the screen, and the header shows CPU, dropped frames and free disk space.
+- Keyboard shortcuts: Space = TAKE, 1–9 = the scene keys in order, arrow keys move the camera and + − zoom it while held, ? lists them. On by default; Settings › **Keyboard shortcuts** turns them off.
+- On a computer-sized screen the Camera panel shows the move controls and the presets side by side, like the PTZ dock in OBS, with no Move | Presets switch. Only the presets scroll; the picture and controls stay put.
+- With a mouse: double-click a scene to take it, right-click it for a projector; right-click a preset to save the camera's position over it.
+- Pop-ups open in the middle of the screen instead of sliding up from the bottom, and Settings opens as a two-column window over the app (click beside it, or press Esc, to close it).
+- Scrollbars are dark, to match the app.
+- Laid out to Material Design 3. The tablet and computer panel has proper tabs: each icon beside its word, the chosen one coloured with a line under it, and the tabs stay put while the panel scrolls. Pop-ups have rounder corners and their buttons on the right. The computer layout starts at 1200 px wide. On a big touch tablet, the compact camera buttons stay large enough for a finger.
+- Text sizes and corner roundness follow Material Design 3's scales, so the same kind of thing looks the same everywhere. Body text is a touch larger, and page and pop-up titles are bigger. Connection and camera problems, and errors, now show in their own pink-red, kept apart from the red that means on air.
+- Every button reacts the same way: a light wash when a mouse is over it, a slightly stronger one while pressed or chosen with the keyboard. Small controls (⋮, back, headphones, mute, Show all) take a tap a little outside their edge, so they're easier to hit. Settings switches are bigger, and the knob grows while you press it. The ⋮ menu has taller rows and bigger icons.
+- Buttons are fully round, and each kind has one job: white for the main action (TAKE, the confirming button), blue for a switch that's on, a soft blue for a row's headphones or Auto focus when on, an outline for Go live and Record, and plain blue words for Cancel, Done and Show all. TAKE and Auto switch, scene and preset keys, and the camera pad keep a squarer shape; the Buttons tab's buttons sit in between, with softly rounded corners and their names centred. Two-way choices (Move | Presets, Settings options) are round with the chosen one in blue. The Speed slider is a thicker bar with a thin handle, and shows its value above your finger while you drag.
+- Problems no longer vanish after 4 seconds: a message saying something went wrong stays until you tap Dismiss, and offers Retry where trying again makes sense (Start OBS, Update, refreshing a camera, Listen). Other messages show light on dark for 2 seconds and never block a tap. Phone pop-ups have the same round corners as on a computer.
+- On a phone the tab bar floats as a rounded pill above the bottom edge, clear of the screen's rounded corners and the gesture bar; the page scrolls behind it. The chosen tab is a blue capsule round both its icon and its name, and it slides across to the tab you tap, as the camera names do.
+- On a computer screen at least 760 px tall the window itself no longer scrolls: the scenes scroll in their own area between TAKE and the mixer, as the presets do in the side panel.
+- "OBS missing frames" now only warns while streaming or recording, and only above 5% (red above 15%): an idle OBS misses a few frames anyway.
+- Phones look and work as before.
+
 ## 1.16.0 (2026-12-09)
 
 **Secure address over Tailscale**
