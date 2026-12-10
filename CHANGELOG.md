@@ -13,6 +13,8 @@ release notes (the phone's Update prompt shows them), so write it for the people
 - With a mouse: double-click a scene to take it, right-click it for a projector; right-click a preset to save the camera's position over it.
 - Pop-ups open in the middle of the screen instead of sliding up from the bottom, and Settings opens as a two-column window over the app (click beside it, or press Esc, to close it).
 - Scrollbars are dark, to match the app.
+
+**A cleaner look everywhere (Material Design 3)**
 - Laid out to Material Design 3. The tablet and computer panel has proper tabs: each icon beside its word, the chosen one coloured with a line under it, and the tabs stay put while the panel scrolls. Pop-ups have rounder corners and their buttons on the right. The computer layout starts at 1200 px wide. On a big touch tablet, the compact camera buttons stay large enough for a finger.
 - Text sizes and corner roundness follow Material Design 3's scales, so the same kind of thing looks the same everywhere. Body text is a touch larger, and page and pop-up titles are bigger. Connection and camera problems, and errors, now show in their own pink-red, kept apart from the red that means on air.
 - Every button reacts the same way: a light wash when a mouse is over it, a slightly stronger one while pressed or chosen with the keyboard. Small controls (⋮, back, headphones, mute, Show all) take a tap a little outside their edge, so they're easier to hit. Settings switches are bigger, and the knob grows while you press it. The ⋮ menu has taller rows and bigger icons.
@@ -20,8 +22,9 @@ release notes (the phone's Update prompt shows them), so write it for the people
 - Problems no longer vanish after 4 seconds: a message saying something went wrong stays until you tap Dismiss, and offers Retry where trying again makes sense (Start OBS, Update, refreshing a camera, Listen). Other messages show light on dark for 2 seconds and never block a tap. Phone pop-ups have the same round corners as on a computer.
 - On a phone the tab bar floats as a rounded pill above the bottom edge, clear of the screen's rounded corners and the gesture bar; the page scrolls behind it. The chosen tab is a blue capsule round both its icon and its name, and it slides across to the tab you tap, as the camera names do.
 - On a computer screen at least 760 px tall the window itself no longer scrolls: the scenes scroll in their own area between TAKE and the mixer, as the presets do in the side panel.
+
+**Fewer false alarms**
 - "OBS missing frames" now only warns while streaming or recording, and only above 5% (red above 15%): an idle OBS misses a few frames anyway.
-- Phones look and work as before.
 
 ## 1.16.0 (2026-12-09)
 
