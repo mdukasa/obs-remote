@@ -5,6 +5,8 @@ release notes (the phone's Update prompt shows them), so write it for the people
 
 ## Unreleased
 
+## 1.17.0 (2026-12-10)
+
 **Tablet and computer layout**
 - On a tablet or a computer, the Switcher (Preview, Program, TAKE and the scenes) stays on screen. Camera, Audio and Buttons share a panel beside it with its own tabs, in place of the bottom bar. Each device remembers which of those tabs it was on.
 - On a computer-sized screen the audio mixer sits along the bottom and never leaves the screen, and the header shows CPU, dropped frames and free disk space.
