@@ -322,23 +322,35 @@ A warning under the header before a problem spoils the service; nothing shows wh
 - **Rules** (amber at the first level, red at the second):
   - *Stream dropping frames* (network): `GetStreamStatus` `outputSkippedFrames / outputTotalFrames` while streaming, over 1% / 5%.
   - *Encoder overloaded*: `GetStats` `outputSkippedFrames / outputTotalFrames` (frames the encoder couldn't take in time), over 1% / 5%.
-  - *OBS missing frames* (graphics card): `renderSkippedFrames / renderTotalFrames`, over 3% / 10%. Higher than the others: OBS skips a few rendering frames now and then anyway.
+  - *OBS missing frames* (graphics card): `renderSkippedFrames / renderTotalFrames`, over 5% / 15%, and only while streaming or recording. Higher than the others: OBS skips a few rendering frames now and then anyway (MMIC sits near 3% idle), and a missed frame only matters when something is going out (1.17.0).
   - *OBS PC busy*: OBS's own `cpuUsage` averaged over at least 10 samples (20 s), over 90% / 97%.
   - *Disk nearly full*: `availableDiskSpace` (MB, the recording folder's drive) under 10 GB / 3 GB, shown at once (it doesn't flicker). While recording it adds the minutes left at the rate `outputBytes` has been growing.
 - A warning stays 15 s after its cause clears, so it doesn't flicker. Tapping the strip lists every current warning with what to do. *Hide for now* hides those until one gets worse (amber to red) or a new one starts; a warning that clears forgets it was hidden.
 - **Why these numbers (2026-12-09):** the first version (12 s window, 0.5%, shown at once) came up too often at MMIC. Measured there with OBS idle: 8 rendering frames skipped in 90 s (0.4%) in small bursts, reaching 2.3% of a 12 s window, and 9 of 39 windows over 0.5%. With the rules above, a 3-minute run of the real page against that OBS never showed the strip (see the commit). OBS's own *Stats* dock uses the same counters.
-- `GetStats` costs OBS almost nothing; one every 2 s per phone is far below what the picture previews already ask.
-
-## Who else is connected (`www/js/peers.js`, `server.py` PEERS)
-So two people don't fight over the switcher. obs-websocket can't say which client did what, and phones talk to OBS directly, so the app's server keeps the list.
-- **Hello:** every 15 s while on screen, on every tab change and when Settings changes the name, the page sends `POST /api/hello` `{id, name, tab}` with the same one-time key as Listen (`auth.py`). So only phones that know OBS's password are listed, and only they see the list. The answer is everyone else: name, tab, how long they've had it open, over Tailscale or not.
-- **Leaving:** hidden or closed (`visibilitychange`, `pagehide`), it sends `away: true` with `fetch(keepalive)`, which survives the page closing (a `sendBeacon` can't carry the key header). If that doesn't arrive (phone locked, battery out, Wi-Fi gone), it drops off after `PEER_TTL` (45 s) without a hello.
-- **The id** is random, made once per browser and kept in localStorage, so a reload is the same phone. The https and LAN addresses have separate storage, so one phone using both shows twice for up to 45 s.
-- **The name** is set in *Settings > This phone > Name*. Until then it's a guess: the model where the browser says (Android Chrome's `userAgentData` model, such as *Pixel 8*), else iPhone, iPad, Android phone, Windows PC or Mac.
-- **On the phone:** a people button with the number of others shows left of ⋮ when there are any. Tapping it lists them, marking anyone on the same tab. Someone new gets a toast. The setup window's phone list (`/api/phones`) also gets the names.
-- **Limits on the server:** ids must be 8-40 letters, digits, `-` or `_`; names are cut to 40 characters; at most 64 entries (the oldest goes); stale ones are cleared on every hello.
-
-## Tests (`tests/`)
+- `GetStats` costs OBS almost nothing; one every 2 s per phone is far below what the picture previews already ask.
+
+
+
+## Who else is connected (`www/js/peers.js`, `server.py` PEERS)
+
+So two people don't fight over the switcher. obs-websocket can't say which client did what, and phones talk to OBS directly, so the app's server keeps the list.
+
+- **Hello:** every 15 s while on screen, on every tab change and when Settings changes the name, the page sends `POST /api/hello` `{id, name, tab}` with the same one-time key as Listen (`auth.py`). So only phones that know OBS's password are listed, and only they see the list. The answer is everyone else: name, tab, how long they've had it open, over Tailscale or not.
+
+- **Leaving:** hidden or closed (`visibilitychange`, `pagehide`), it sends `away: true` with `fetch(keepalive)`, which survives the page closing (a `sendBeacon` can't carry the key header). If that doesn't arrive (phone locked, battery out, Wi-Fi gone), it drops off after `PEER_TTL` (45 s) without a hello.
+
+- **The id** is random, made once per browser and kept in localStorage, so a reload is the same phone. The https and LAN addresses have separate storage, so one phone using both shows twice for up to 45 s.
+
+- **The name** is set in *Settings > This phone > Name*. Until then it's a guess: the model where the browser says (Android Chrome's `userAgentData` model, such as *Pixel 8*), else iPhone, iPad, Android phone, Windows PC or Mac.
+
+- **On the phone:** a people button with the number of others shows left of ⋮ when there are any. Tapping it lists them, marking anyone on the same tab. Someone new gets a toast. The setup window's phone list (`/api/phones`) also gets the names.
+
+- **Limits on the server:** ids must be 8-40 letters, digits, `-` or `_`; names are cut to 40 characters; at most 64 entries (the oldest goes); stale ones are cleared on every hello.
+
+
+
+## Tests (`tests/`)
+
 `python -m unittest discover -s tests -v`, standard-library `unittest`; `.github/workflows/tests.yml` runs it on Windows with Python 3.8 and 3.12 on every push.
 - `test_auth`, `test_server`, `test_http` (the real server on a spare port), `test_tailnet` (the https listener's refusals and `/ws` against a fake OBS), `test_obsconn`, `test_setup_https`, `test_release`, `test_repo` (`.ps1` files ASCII-only, `VERSION`, QR codes decoded back with OpenCV when it's installed).
 - `test_smoke`: the real page from the real server in Edge (or Chrome) through Playwright for Python (`pip install playwright`; it uses the installed browser, so no `playwright install`). `tests/smoke/fake_obs.js` replaces `WebSocket` before the page loads and answers like OBS for a made-up venue, recording every request in `window.__sent`. It checks the scene keys and tally, preview then TAKE, the Buttons tab running a macro, a PTZ move that stops when the finger lifts, the audio rows, and that Listen's one-time key passes `auth.check`. Any page error, unhandled rejection or CSP violation fails the test. Skipped without Playwright.

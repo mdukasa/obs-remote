@@ -1,6 +1,6 @@
 # OBS Remote
 
-Control OBS Studio and your PTZ cameras from a phone on the same Wi-Fi. No app store, no account: it's a web page you add to your home screen.
+Control OBS Studio and your PTZ cameras from a phone, tablet or computer on the same Wi-Fi. No app store, no account: it's a web page you add to your home screen.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/mdukasa/obs-remote-assets/main/screenshots/live.png" width="270" alt="Switcher: preview and program pictures, TAKE, scene keys with thumbnails, Go live and Record">
@@ -13,6 +13,9 @@ Control OBS Studio and your PTZ cameras from a phone on the same Wi-Fi. No app s
 - **Going live on YouTube:** if OBS is signed in to your YouTube account, **Go live** asks for the title, description, privacy and the rest of OBS's *YouTube Broadcast Setup* questions on the phone, then fills that window in on the PC for you. Your saved details in OBS stay as they are. If a broadcast is already set up in OBS (**Manage Broadcast** on the PC), or OBS uses a stream key, it just starts.
 - **Camera:** pan, tilt, zoom and focus, presets with thumbnails, and an **ON AIR** tag when the camera you're moving is in the program. Swipe the picture to switch camera.
 - **Audio:** mute buttons with sound meters, and **Listen** to hear OBS on the phone.
+<p align="center"><img src="https://raw.githubusercontent.com/mdukasa/obs-remote-assets/main/screenshots/desktop.png" width="820" alt="On a computer: preview, program, TAKE and the scenes, the audio mixer along the bottom, and the Camera panel with move controls and presets beside them"></p>
+
+- **Tablets and computers:** the Switcher stays on screen, with Camera, Audio and Buttons in a panel beside it. On a computer the audio mixer sits along the bottom, the camera's moves and presets show side by side, and there are keyboard shortcuts (**?** lists them).
 - **Buttons:** the custom buttons you've docked in OBS with [Advanced Scene Switcher](https://github.com/WarmUpTill/SceneSwitcher) (a macro's *Dock options* with a Run button). Tap one to run it, just like in OBS. Star favourites to keep the tab short. The tab only appears when OBS has such buttons and the plugin is loaded.
 
 <sub>Screenshots use made-up pictures, not real camera footage.</sub>
@@ -51,7 +54,7 @@ A dot on the ⋮ button means a new version is out. Open ⋮ → **Settings** an
 - **Scene on a screen:** hold a scene key to show that scene on one of the OBS PC's screens (or in a window), like OBS's *Fullscreen Projector*. The PC's main screen asks first, since that's normally where OBS is. A projector is closed at the PC: press Esc on it.
 - **Lots of scenes?** Every scene is a key until you tap **Pick favourites** and star some. Then only starred scenes are keys, plus whatever is on air or in preview, and the last key, **All scenes**, opens the full list with search. Stars are saved in OBS, so every phone shows the same keys.
 - **Go live / Record:** tap either to open the stream and recording sheet. Starting asks first; to stop, hold the button for a second.
-- **Camera:** switch between **Move** and **Presets** under the picture. Hold an arrow to move; the middle **■** stops. The camera only moves while your finger is down. You can switch to a joystick in ⋮ → Settings → *Camera controls*. The controls react the moment you touch them, so to scroll the page, swipe on the picture or the space around the controls.
+- **Camera:** on a phone or tablet, switch between **Move** and **Presets** under the picture (a computer shows both). Hold an arrow to move; the middle **■** stops. The camera only moves while your finger is down. You can switch to a joystick in ⋮ → Settings → *Camera controls*. The controls react the moment you touch them, so to scroll the page, swipe on the picture or the space around the controls.
 - **Buttons:** tap a button to run it. Every button is a key until you tap **Pick favourites** and star some; then only those are keys, and **All buttons** opens the full list, where a tap also runs one. Stars are saved in OBS, as for scenes.
 - **Speed:** at 100% the app moves as fast as obs-ptz's own controls. Lower it for finer moves.
 - **Presets:** tap to go there, hold to save the current position over it. **Show all** lists presets without a picture too.
@@ -60,6 +63,7 @@ A dot on the ⋮ button means a new version is out. Open ⋮ → **Settings** an
 - **Refresh camera:** reconnects a camera whose picture froze or whose control stopped answering, e.g. after a reboot.
 - **Listen:** tap **Listen** on the Audio tab to hear OBS's monitored sources on the phone, about 0.2 s late; tap again to stop. It's silent until you tap it. The 🎧 button on each source turns OBS monitoring on or off for it. Monitored sources also play on OBS's monitoring device (OBS *Settings → Audio → Advanced*), so point that at a spare output if it's the hall's speakers. The phone hears them even while the PC is muted or turned down (Windows 10 2004 or later).
 - **On the OBS PC:** OBS Remote's icon sits by the clock (Windows may tuck it under the ^ arrow; drag it out to keep it in view). Green dot: connected to OBS; amber: not. Hover for how many phones are using it, click to open the setup window and QR code, right-click to start OBS, restart or stop OBS Remote, or turn on notifications when a frozen camera is fixed or an update is out.
+- **On a computer:** Space = TAKE, 1–9 = the scene keys, arrow keys move the camera and + − zoom while held; **?** lists them (Settings → *Keyboard shortcuts* turns them off). Double-click a scene to take it, right-click it for a projector, right-click a preset to save over it.
 - **Settings (⋮ → Settings):** *Connection* (which PC; scan the setup window's code to change it), *This phone* (picture quality, buttons or joystick), and *OBS*, which changes OBS for every phone (Studio Mode, fixing frozen cameras). Changes apply straight away.
 
 ## Frozen cameras fix themselves
