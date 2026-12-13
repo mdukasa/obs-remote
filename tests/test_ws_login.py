@@ -126,7 +126,7 @@ class WsLoginTests(GateBase):
     def test_obs_without_a_password(self):
         self.obs.auth = False
         s, buf = self.open_ws(self.session())
-        server.ws_read(s, buf)
+        _, _, buf = server.ws_read(s, buf)  # keep what's left, or a Hello that came with the 101 is read twice
         s.sendall(server.ws_frame(json.dumps({"op": 1, "d": {"rpcVersion": 1}}).encode(), masked=True))
         self.assertEqual(json.loads(server.ws_read(s, buf)[1])["op"], 2)
         s.close()
