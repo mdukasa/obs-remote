@@ -3,6 +3,9 @@
 "use strict";
 /* ---------- go ---------- */
 renderOutputs();renderScenes();renderAudio();renderCams();
-if(!cfg.pw){setConn("err","Not connected");openConnection(true)}else connect();
 shotLoop();keepAwake();
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!obs.ready&&cfg.pw){clearTimeout(retryT);retry=0;connect()}else if(!document.hidden&&obs.ready)loadAll()});
+(async()=>{
+  // who is signed in (the server only serves this page signed in; a 401 anywhere goes to the sign-in page)
+  try{const r=await fetch("/api/session",{cache:"no-store"});if(r.ok){const s=await r.json();if(!s.user)return signedOut();ACCT={user:s.user}}}catch{}
+  connect()})();
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!obs.ready){clearTimeout(retryT);retry=0;connect()}else if(!document.hidden&&obs.ready)loadAll()});

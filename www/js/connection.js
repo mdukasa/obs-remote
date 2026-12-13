@@ -11,22 +11,26 @@ function setConn(state,label){S.conn=state;$("connDot").className="conn "+(state
 // works both ways; the server says which way this connection came in. Asked again on every (re)connect.
 S.via="";
 const viaText=()=>SECURE?"secure, via Tailscale":S.via?"via Tailscale":"local network";
+// Where OBS is: always through the app's server (/ws), which logs in to OBS for this signed-in device.
+const obsUrl=()=>`${SECURE?"wss":"ws"}://${location.host}/ws`;
 async function checkVia(){
   try{S.via=(await (await fetch("/api/net",{cache:"no-store"})).json()).tailscale?"Tailscale":""}catch{S.via=""}
   if(obs.ready)$("sub").textContent="OBS · "+viaText()}
 async function connect(){
   clearTimeout(retryT);setConn("wait","Connecting…");
   try{
-    await obs.connect(SECURE?`wss://${location.host}/ws`:`ws://${cfg.host}:${cfg.port}`,cfg.pw);
-    retry=0;setConn("ok","OBS · "+viaText());showDown(null);checkVia();closeForced();await loadAll();
+    await obs.connect(obsUrl());
+    retry=0;setConn("ok","OBS · "+viaText());showDown(null);checkVia();await loadAll();
   }catch(e){
     setConn("err","Not connected");checkObsDown();
-    if(/password/i.test(e.message)){toast(e.message,true);openConnection(true);return}
+    // a refused /ws may just mean the session ended: ask (a 401 signs this page out)
+    fetch("/api/session",{cache:"no-store"}).then(r=>r.json()).then(s=>{if(!s.user)signedOut()}).catch(()=>{});
+    if(/login/i.test(e.message))toast("OBS refused OBS Remote's login on the PC. Open OBS Remote's window on the PC and check OBS.",true);
     retryT=setTimeout(connect,Math.min(1000*2**retry++,10000))}
 }
 obs.on("close",()=>{setConn("err","Reconnecting…");renderAss();retryT=setTimeout(connect,1000);setTimeout(checkObsDown,800)});
 // Don't wait for a slow failed connection to find out OBS is down: ask the app's server every 3 s meanwhile.
-setInterval(()=>{if(!obs.ready&&!document.hidden&&cfg.pw!==undefined)checkObsDown()},3000);
+setInterval(()=>{if(!obs.ready&&!document.hidden)checkObsDown()},3000);
 // OBS closed or crashed: the app's server on the OBS PC can say so, and start it again (Start OBS).
 function showDown(st){const box=$("obsDown");
   if(!st||obs.ready){box.hidden=true;return}
@@ -49,7 +53,7 @@ $("btnStartObs").onclick=()=>{buzz();const force=!!$("btnStartObs").dataset.forc
   if(!force)return startObs(false);
   confirmSheet("Start OBS again?","The copy of OBS that's stuck closing will be ended first. Your scenes were saved when it began closing.","Start OBS",false,()=>startObs(true))};
 async function startObs(force){
-  try{const r=await fetch("/api/obs/start",{method:"POST",headers:{"X-OBS-Remote":"1","X-OBS-Remote-Key":await authKey(),"Content-Type":"application/json"},body:JSON.stringify({force})});
+  try{const r=await fetch("/api/obs/start",{method:"POST",headers:{"X-OBS-Remote":"1","Content-Type":"application/json"},body:JSON.stringify({force})});
     const j=await r.json().catch(()=>({}));if(!r.ok&&(force||r.status!==409))throw new Error(j.error||`The OBS PC said ${r.status}`);
     startingUntil=Date.now()+45000;showDown({starting:true});toast("Starting OBS…");
     clearTimeout(retryT);retry=0;retryT=setTimeout(connect,4000)}

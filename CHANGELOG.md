@@ -5,6 +5,19 @@ release notes (the phone's Update prompt shows them), so write it for the people
 
 ## Unreleased
 
+**Before you update: add your users on the OBS PC.** From this version everyone signs in with their own account, and nobody can until at least one exists. Right after updating, open OBS Remote from the Start menu on the OBS PC, go to **Sign-in**, and **Add a user** for each person who controls OBS. Until then, phones show "Nobody can sign in yet".
+
+**Sign-in with your own account**
+- Every phone and browser signs in with a username and password, on the venue's Wi-Fi too. Tick **Remember me** on your own phone and it stays signed in for 30 days from your last use; without it, until the browser closes or 12 hours of not using it.
+- Accounts are managed only on the OBS PC, in OBS Remote's window under **Sign-in**: add someone (it suggests an easy-to-read password), set a new password, sign them out everywhere, disable them, or remove them. Someone disabled or removed is thrown out at once, even mid-service.
+- Settings › *Connection* shows who is signed in, with **Sign out** to hand the phone to someone else.
+- Wrong passwords are slowed down, more each time, so guessing doesn't work. A phone you've signed in on before isn't held up by someone else's wrong guesses.
+
+**OBS's password stays on the PC**
+- The QR code is now just the address. It no longer contains OBS's WebSocket password, so it's safe to put on a wall.
+- Phones reach OBS through OBS Remote, which logs in to OBS for them, and setup closes OBS's own port to the network. Re-run **Allow phones** in the setup window if it asks (Windows asks for permission: click Yes). A Stream Deck PC or Companion that drives OBS directly can be let through: see the README.
+- The Connection page for typing in the PC's address and OBS's password is gone, and phones forget the password an old QR code saved on them.
+
 ## 1.17.0 (2026-12-10)
 
 **Tablet and computer layout**

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17181c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="OBS Remote">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>OBS Remote · Sign in</title>
+<link rel="stylesheet" href="/app.css">
+<style>
+  body{padding:calc(var(--safe-t) + 48px) 16px 32px}
+  .signin{max-width:380px;margin:0 auto}
+  .signin .logo{display:block;width:56px;height:56px;margin:0 auto 14px;border-radius:var(--r-m)}
+  .signin h1{font-size:var(--fs-title-l);font-weight:600;text-align:center;margin:0 0 4px}
+  .signin .lead{text-align:center;color:var(--on-surface-variant);font-size:var(--fs-body-m);margin:0 0 22px}
+  .signin .remember{display:flex;align-items:center;gap:10px;padding:4px 2px 14px;font-size:var(--fs-body-m)}
+  .signin .remember input{width:20px;height:20px;accent-color:var(--primary);margin:0}
+  .signin .remember small{display:block;color:var(--on-surface-variant);font-size:var(--fs-label-m)}
+  .signin .err{background:var(--error-container);color:var(--on-error-container);border-radius:var(--r-s);
+    padding:10px 12px;font-size:var(--fs-body-m);margin:0 0 12px}
+  .signin .wide{margin-top:0}
+  .signin .wide:disabled{opacity:.55;cursor:default}
+</style>
+</head>
+<body>
+<main class="signin">
+  <img class="logo" src="/icon-192.png" alt="">
+  <h1>OBS Remote</h1>
+  <p class="lead" id="lead">Sign in to control OBS.</p>
+  <form id="form" novalidate>
+    <p class="err" id="err" role="alert" hidden></p>
+    <div class="field"><label for="user">Username</label>
+      <input id="user" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="32" required></div>
+    <div class="field"><label for="pw">Password</label>
+      <input id="pw" name="password" type="password" autocomplete="current-password" maxlength="1024" required></div>
+    <label class="remember"><input type="checkbox" id="remember"><span>Remember me<small>Stay signed in on this device for 30 days after you last use it</small></span></label>
+    <button class="wide" id="go" type="submit">Sign in</button>
+  </form>
+  <p class="foot" id="foot">Ask whoever runs the OBS PC for an account.</p>
+</main>
+<script src="/js/login.js"></script>
+</body>
+</html>

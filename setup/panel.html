@@ -117,6 +117,14 @@ details .qr svg{width:260px;height:260px}
 .sheet h3{margin:0 0 6px;font-size:17px}
 .sheet p{margin:0 0 16px;color:var(--dim);white-space:pre-line}
 .sheet .btns{display:flex;justify-content:flex-end;gap:8px}
+/* a sheet with fields (Add a user, Set password): outside #content, so the 10 s redraw never wipes what's typed */
+.sheet .field{display:flex;flex-direction:column;gap:4px;margin:0 0 12px}
+.sheet .field label{font-size:13px;color:var(--dim)}
+.sheet .field .in{display:flex;gap:8px}
+.sheet input{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;flex:1;min-width:0}
+.sheet input.mono{font-family:ui-monospace,Consolas,monospace}
+.sheet .ferr{color:#ff8f88;font-size:14px;margin:-4px 0 12px}
+.uwait{color:var(--warn)}
 @media (max-width:620px){.phones{grid-template-columns:1fr}.qr svg{width:100%;height:auto}}
 </style>
 </head>
@@ -133,6 +141,7 @@ details .qr svg{width:260px;height:260px}
 </main>
 <div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="askT"><h3 id="askT"></h3><p id="askP"></p>
   <div class="btns"><button id="askNo">Cancel</button><button class="primary" id="askOk">OK</button></div></div></div>
+<div class="scrim" id="fscrim"><form class="sheet" id="fsheet" role="dialog" aria-modal="true" aria-labelledby="fT" novalidate></form></div>
 <script>
 const TOKEN = new URLSearchParams(location.search).get("t") || "";
 const $ = id => document.getElementById(id);
@@ -170,6 +179,12 @@ const ICON = {
   checkCircle: svgI('<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>'),
   alertCircle: svgI('<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/>'),
   nextCircle: svgI('<circle cx="12" cy="12" r="9"/><path d="M8 12h8M13 8l4 4-4 4"/>'),
+  lock: svgI('<rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>'),
+  unlock: svgI('<rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 7.6-1.7"/>'),
+  user: svgI('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
+  userPlus: svgI('<circle cx="10" cy="8" r="4"/><path d="M2.5 21a7.5 7.5 0 0 1 13.4-4.6M19 14v6M16 17h6"/>'),
+  logout: svgI('<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10"/>'),
+  ban: svgI('<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>'),
 };
 const ic = name => `<i class="ic">${ICON[name] || ""}</i>`;
 const BADGE = {ok: "check", warn: "bang", fail: "x"};
@@ -277,7 +292,7 @@ function cards() {
   out.ws = ws.enabled
     ? card("ws", ws.auth ? "ok" : "warn", "OBS remote control",
         `On, port ${ws.port}.` + (S.password ? ` Password: <span class="pw">${showPw ? esc(S.password) : "&bull;&bull;&bull;&bull;&bull;&bull;"}</span><button id="pwt" class="link" aria-pressed="${showPw}">${showPw ? ICON.eyeOff : ICON.eye}${showPw ? "Hide" : "Show"}</button>` : ""),
-        {hints: ws.auth ? [] : ["It has no password, so anyone on this network could control OBS. Set one in OBS: Tools > WebSocket Server Settings."]})
+        {hints: ws.auth ? [] : ["It has no password. The firewall keeps other machines out, but any program on this PC could control OBS: set one in OBS, Tools > WebSocket Server Settings."]})
     : card("ws", "warn", "OBS remote control", (ws.config ? "OBS's WebSocket server is off." : "OBS's WebSocket server isn't set up yet.") + " Phones need it to control OBS.",
         {actions: btn("ws_on", o.running ? "Turn it on (closes and reopens OBS)" : "Turn it on", "primary", o.running ? "OBS will close and open again." + obsClosing() : "")});
 
@@ -356,9 +371,8 @@ function phonesCard(ready) {
       ${ready ? "" : '<div class="hint" style="margin:0 0 6px">Finish the steps above first: until then, phones can\'t use this code.</div>'}
       <div class="title ptitle">${ic("phone")}Scan with each phone's camera</div>
       <div class="url">${esc(main.url)}</div>
-      <div class="muted small">The code opens OBS Remote and signs the phone in to OBS in one go. The phone must be on the same Wi-Fi as this PC${S.ts.chosen && S.ts.route_ok ? ", or have Tailscale on" : ""}.</div>
+      <div class="muted small">The code opens OBS Remote; each person signs in with their own account (Sign-in, below). The phone must be on the same Wi-Fi as this PC${S.ts.chosen && S.ts.route_ok ? ", or have Tailscale on" : ""}.</div>
       <ol class="small"><li>iPhone: Safari's Share button &gt; <b>Add to Home Screen</b>.</li><li>Android: Chrome's &#8942; menu &gt; <b>Add to Home screen</b>.</li></ol>
-      ${S.password ? `<div class="hint small">The code contains the OBS password: only show it to people who may control OBS.</div>` : ""}
       ${S.lan[0] && S.lan[0].dhcp ? `<div class="muted small" style="margin-top:6px">Tip: give this PC a fixed IP address (${esc(S.lan[0].ip)}) in your router${S.lan[0].gateway ? ` (<a href="http://${esc(S.lan[0].gateway)}/" target="_blank" rel="noopener">${esc(S.lan[0].gateway)}</a>)` : ""}, so the code never changes. It's often called a DHCP reservation.</div>` : ""}
       ${seenBlock}
     </div></div>
@@ -368,11 +382,82 @@ function phonesCard(ready) {
 
 const ago = s => s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : "over an hour ago";
 
+// ---- sign-in and users (docs/AUTH-DESIGN.md §10): managed only here, on the PC ------------------------------------
+function signInCard() {
+  const A = S.accounts, active = A.users.filter(u => !u.disabled).length;
+  if (A.error) return `<div class="list">${card("signin", "fail", "Sign-in", `Can't read the accounts: ${esc(A.error)}.`, {icon: "lock"})}</div>`;
+  const head = active ? "" : card("signin", "fail", "Nobody can sign in yet",
+    "Every phone and browser signs in with its own account, on this network too. Add the people who may control OBS.", {icon: "lock"});
+  const when = t => t ? new Date(t * 1000).toLocaleString([], {day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"}) : "";
+  const rows = A.users.map(u => {
+    const bits = [u.disabled ? "Can't sign in" : u.last_login ? `Last signed in ${when(u.last_login)}` : "Hasn't signed in yet"];
+    if (u.sessions) bits.push(`signed in on ${u.sessions} device${u.sessions === 1 ? "" : "s"} now`);
+    if (u.wait) bits.push(`<span class="uwait">waiting ${u.wait > 90 ? Math.ceil(u.wait / 60) + " min" : u.wait + " s"} after wrong passwords</span>`);
+    const n = esc(u.username);
+    return card("u-" + n, u.disabled ? "warn" : "info", n + (u.disabled ? "<small>disabled</small>" : ""), bits.join(" · "), {icon: "user",
+      actions: `<button data-uop="password" data-user="${n}">${ICON.key}Set password</button>`
+        + (u.sessions ? `<button data-uop="signout" data-user="${n}">${ICON.logout}Sign out everywhere</button>` : "")
+        + `<button data-uop="${u.disabled ? "enable" : "disable"}" data-user="${n}">${ICON[u.disabled ? "check" : "ban"]}${u.disabled ? "Let them sign in" : "Disable"}</button>`
+        + `<button class="danger" data-uop="remove" data-user="${n}">${ICON.trash}Remove</button>`});
+  });
+  return `<div class="list">${head}${rows.join("")}
+    <div class="item" id="c-users"><div class="body"><div class="actions" style="margin-top:0"><button data-uop="add"${active ? "" : ' class="primary"'}>${ICON.userPlus}Add a user</button></div>
+    <div class="detail small">Usernames ignore capitals. You choose each password here and give it to the person yourself.</div></div></div></div>`;
+}
+
+// A made-up password, easy to read out: no 0/O, 1/l/I
+function madeUp() {
+  const abc = "abcdefghjkmnpqrstuvwxyz23456789", r = crypto.getRandomValues(new Uint32Array(15));
+  return [0, 5, 10].map(i => Array.from(r.slice(i, i + 5), x => abc[x % abc.length]).join("")).join("-");
+}
+
+// A sheet with fields; submit(values) runs on OK and may throw to show a message and stay open.
+function formSheet(title, text, fields, okLabel, submit) {
+  const sc = $("fscrim"), f = $("fsheet");
+  f.innerHTML = `<h3 id="fT">${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ""}`
+    + fields.map(x => `<div class="field"><label for="f-${x.id}">${esc(x.label)}</label><div class="in">
+        <input id="f-${x.id}" class="${x.mono ? "mono" : ""}" value="${esc(x.value || "")}" autocomplete="off" spellcheck="false" autocapitalize="none"${x.max ? ` maxlength="${x.max}"` : ""}>
+        ${x.makeUp ? `<button type="button" data-makeup="${x.id}">${ICON.refresh}Make one up</button>` : ""}</div></div>`).join("")
+    + `<p class="ferr" id="ferr" hidden></p><div class="btns"><button type="button" id="fNo">Cancel</button><button class="primary" type="submit" id="fOk">${esc(okLabel)}</button></div>`;
+  const close = () => { sc.classList.remove("show"); document.removeEventListener("keydown", key); };
+  const key = e => { if (e.key === "Escape") close(); };
+  f.querySelectorAll("[data-makeup]").forEach(b => b.onclick = () => { $("f-" + b.dataset.makeup).value = madeUp(); });
+  $("fNo").onclick = close;
+  f.onsubmit = async e => { e.preventDefault();
+    const v = Object.fromEntries(fields.map(x => [x.id, $("f-" + x.id).value]));
+    $("fOk").disabled = true; $("ferr").hidden = true;
+    try { await submit(v); close(); }
+    catch (err) { $("ferr").textContent = err.message; $("ferr").hidden = false; }
+    finally { $("fOk").disabled = false; } };
+  document.addEventListener("keydown", key);
+  sc.classList.add("show"); $("f-" + fields[0].id).focus();
+}
+
+function done(text) { renderJob({name: "Users", running: false, ok: true, done: text, lines: []}); load(false); }
+
+async function userOp(op, user) {
+  const send = async body => done((await api("/api/users", body)).done);
+  try {
+    if (op === "add") return formSheet("Add a user", "Someone who may control OBS from a phone. Tell them their username and password yourself.",
+      [{id: "username", label: "Username (letters, digits, dots, dashes)", max: 32}, {id: "password", label: "Password", mono: true, makeUp: true, value: madeUp(), max: 200}],
+      "Add", v => send({op, username: v.username, password: v.password}));
+    if (op === "password") return formSheet(`New password for ${user}`, "They'll be signed out everywhere, and sign in again with this.",
+      [{id: "password", label: "Password", mono: true, makeUp: true, value: madeUp(), max: 200}],
+      "Set password", v => send({op, username: user, password: v.password}));
+    const q = {disable: [`Disable ${user}?`, "They're signed out everywhere at once, and can't sign in until you let them again.", "Disable", true],
+               remove: [`Remove ${user}?`, "They're signed out everywhere at once, and their account is deleted.", "Remove", true],
+               signout: [`Sign ${user} out everywhere?`, "Every phone and browser they're signed in on has to sign in again.", "Sign out", false]}[op];
+    if (q && !await ask(...q)) return;
+    await send({op, username: user});
+  } catch (e) { renderJob({name: "Users", running: false, ok: false, error: e.message, lines: []}); }
+}
+
 function render() {
   $("ver").textContent = S.version ? "version " + S.version : "";
   const c = cards();
   const steps = [["ws", S.ws.enabled, "Turn on OBS remote control"], ["firewall", S.firewall.ok, "Let phones through the firewall"],
-                 ["server", S.server.answering && S.server.startup, "Start OBS Remote"]];
+                 ["server", S.server.answering && S.server.startup, "Start OBS Remote"],
+                 ["users", !S.accounts.error && S.accounts.users.some(u => !u.disabled), "Add the people who may use it"]];
   const next = steps.find(s => !s[1]);
   const ready = !next;
   $("banner").innerHTML = ready
@@ -380,9 +465,11 @@ function render() {
     : `<div class="banner next">${ICON.nextCircle}<div class="t"><b>Next: ${esc(next[2])}</b>Work down the list: the highlighted step is next. Then scan the code with each phone.</div></div>`;
   const setup = `<div class="list">${c.obs}${c.ws}${c.firewall}${c.server}</div>`;
   const optional = `<div class="list">${c.ptz}${c.ts}</div>`;
+  const signin = `<h2>Sign-in</h2>${signInCard()}`;
   $("content").innerHTML = ready
-    ? `<h2>Phones</h2>${phonesCard(true)}<h2>Status</h2>${setup}<h2>Optional</h2>${optional}${moreCard()}`
-    : `<h2>Set up</h2>${setup}<h2>Optional</h2>${optional}<h2>Phones</h2>${phonesCard(false)}${moreCard()}`;
+    ? `<h2>Phones</h2>${phonesCard(true)}${signin}<h2>Status</h2>${setup}<h2>Optional</h2>${optional}${moreCard()}`
+    : `<h2>Set up</h2>${setup}${signin}<h2>Optional</h2>${optional}<h2>Phones</h2>${phonesCard(false)}${moreCard()}`;
+  document.querySelectorAll("button[data-uop]").forEach(b => b.onclick = () => userOp(b.dataset.uop, b.dataset.user));
   // one white button at a time: while setting up, only the next step's own button is the main one
   if (next) { const el = $("c-" + next[0]); if (el) el.classList.add("focus");
     document.querySelectorAll(".item:not(.focus) button.primary").forEach(b => b.classList.remove("primary")); }

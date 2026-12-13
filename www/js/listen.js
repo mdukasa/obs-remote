@@ -19,7 +19,7 @@ const player={ctx:null,ctrl:null,next:0,on:false,
     this.on=true;this.next=0;renderListen();
     const ctrl=this.ctrl=new AbortController();
     try{
-      const r=await fetch("/api/listen",{headers:{"X-OBS-Remote-Key":await authKey()},signal:ctrl.signal,cache:"no-store"});
+      const r=await fetch("/api/listen",{signal:ctrl.signal,cache:"no-store"});
       if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||`The OBS PC said ${r.status}`);
       const rd=r.body.getReader();let rest=null;
       for(;;){const {value,done}=await rd.read();if(done)break;

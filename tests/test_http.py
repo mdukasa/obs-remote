@@ -1,10 +1,12 @@
-"""The real server on a spare port: headers, the challenge, and who may update."""
+"""The real server on a spare port: headers, and who may update."""
 import base64
 import functools
 import hashlib
 import json
 import os
 import re
+import shutil
+import tempfile
 import threading
 import unittest
 import urllib.error
@@ -12,6 +14,7 @@ import urllib.request
 from unittest import mock
 
 import support  # noqa: F401  (paths first)
+import accounts
 import auth
 import server
 
@@ -34,18 +37,24 @@ class HttpTests(unittest.TestCase):
         p = mock.patch.object(auth, "obs_password", return_value=PW)
         p.start()
         self.addCleanup(p.stop)
+        folder = tempfile.mkdtemp(prefix="obs-remote-http-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        acc = accounts.Accounts(folder, params=(2 ** 4, 8, 1))
+        acc.add_user("imam", "a test password")
+        old, server._store["accounts"] = server._store["accounts"], acc
+        self.addCleanup(server._store.__setitem__, "accounts", old)
+        self.cookie = "%s=%s" % (accounts.SESSION_COOKIE, acc.login("imam", "a test password", "127.0.0.1").token)
 
-    def req(self, path, method="GET", headers=None):
-        r = urllib.request.Request(self.base + path, method=method, headers=headers or {}, data=b"" if method == "POST" else None)
+    def req(self, path, method="GET", headers=None, signed_in=True):
+        headers = dict(headers or {})
+        if signed_in:
+            headers["Cookie"] = self.cookie
+        r = urllib.request.Request(self.base + path, method=method, headers=headers, data=b"" if method == "POST" else None)
         try:
             with urllib.request.urlopen(r, timeout=10) as res:
                 return res.status, res.headers, res.read()
         except urllib.error.HTTPError as e:
             return e.code, e.headers, e.read()
-
-    def key(self):
-        _, _, body = self.req("/api/challenge")
-        return auth.proof(json.loads(body)["nonce"], PW)
 
     def test_page_headers_and_scripts(self):
         code, h, body = self.req("/")
@@ -67,33 +76,32 @@ class HttpTests(unittest.TestCase):
         for src in srcs + re.findall(r'<link rel="stylesheet" href="([^"]+)"', page):
             self.assertEqual(self.req("/" + src)[0], 200, src)
         self.assertEqual(sorted(os.path.basename(s_) for s_ in srcs),
-                         sorted(f for f in os.listdir(os.path.join(server.ROOT, "js")) if f.endswith(".js")),
+                         sorted(f for f in os.listdir(os.path.join(server.ROOT, "js"))
+                                if f.endswith(".js") and f != "login.js"),  # login.html's own
                          "every file in www/js is loaded by index.html")
+        with open(os.path.join(server.ROOT, "login.html"), encoding="utf-8") as f:
+            login = f.read()
+        self.assertEqual(re.findall(r'<script src="([^"]+)"', login), ["/js/login.js"])
+        self.assertNotIn("<script>", login)  # the CSP allows no inline script there either
+        self.assertNotRegex(login, r"<[^>]+\son[a-z]+\s*=")
 
-    def test_update_needs_header_and_key(self):
-        self.assertEqual(self.req("/api/update", "POST")[0], 403)
-        code, _, body = self.req("/api/update", "POST", {"X-OBS-Remote": "1"})
-        self.assertEqual(code, 403)
-        self.assertIn("Reload", json.loads(body)["error"])
-        code, _, body = self.req("/api/update", "POST", {"X-OBS-Remote": "1", "X-OBS-Remote-Key": auth.proof("x", "guess")})
-        self.assertEqual(code, 403)
+    def test_update_needs_a_session_and_the_header(self):
+        self.assertEqual(self.req("/api/update", "POST", {"X-OBS-Remote": "1"}, signed_in=False)[0], 401)
+        self.assertEqual(self.req("/api/update", "POST")[0], 403)  # no X-OBS-Remote: not the app's own page
 
     def test_update_waits_while_live(self):
         with mock.patch.object(server, "update_blocker", return_value=None), \
                 mock.patch.object(server, "obs_live", return_value="OBS is streaming. Update when it has stopped."), \
                 mock.patch.object(server, "install_update") as inst:
-            code, _, body = self.req("/api/update", "POST", {"X-OBS-Remote": "1", "X-OBS-Remote-Key": self.key()})
+            code, _, body = self.req("/api/update", "POST", {"X-OBS-Remote": "1"})
         self.assertEqual(code, 409)
         self.assertIn("streaming", json.loads(body)["error"])
         inst.assert_not_called()
 
-    def test_start_obs_rejects_replayed_key(self):
-        key = self.key()
+    def test_start_obs_signed_in(self):
         with mock.patch.object(server, "obs_state", return_value={"running": True}):
-            first = self.req("/api/obs/start", "POST", {"X-OBS-Remote": "1", "X-OBS-Remote-Key": key})[0]
-            again = self.req("/api/obs/start", "POST", {"X-OBS-Remote": "1", "X-OBS-Remote-Key": key})[0]
-        self.assertEqual(first, 409)  # accepted, then refused because OBS is "running"
-        self.assertEqual(again, 403)
+            self.assertEqual(self.req("/api/obs/start", "POST", {"X-OBS-Remote": "1"}, signed_in=False)[0], 401)
+            self.assertEqual(self.req("/api/obs/start", "POST", {"X-OBS-Remote": "1"})[0], 409)  # OBS is "running"
 
 
 if __name__ == "__main__":

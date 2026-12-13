@@ -18,6 +18,7 @@ import traceback
 import urllib.parse
 import urllib.request
 
+import accounts
 import core
 import paths
 import qr
@@ -96,7 +97,7 @@ def status():
         # Through the LAN-address route, Tailscale hands it over from this PC's address, so it hasn't.
         p["name"] = next((q["name"] for q in ts["peers"] if p["ip"] in q["ips"]), None)
     https = g["https"]
-    codes = core.phone_codes(lan, ts["ip"] if chosen else None, port, ws, https["url"] if https["on"] else None)
+    codes = core.phone_codes(lan, ts["ip"] if chosen else None, port, https["url"] if https["on"] else None)
     for c in codes:
         c["svg"] = qr.svg(c.pop("qr"), scale=7, logo=True)  # the app icon in the middle
     with _lock:
@@ -115,7 +116,63 @@ def status():
         "server": {"answering": page_ok, "error": page_err, "startup": os.path.exists(core.startup_shortcut()),
                    "startmenu": os.path.exists(core.start_menu_shortcut())},
         "lan": lan, "codes": codes, "phones": g["phones"], "job": job,
+        "accounts": accounts_status(),
     }
+
+
+# ---- sign-in and users (docs/AUTH-DESIGN.md §10) -------------------------------------------------------------------
+# Users are managed only here, on the PC: this window calls accounts.py directly, and OBS Remote's own server has no
+# way to do it over the network.
+
+_acc = {"a": None}
+
+
+def acc():
+    if _acc["a"] is None:
+        _acc["a"] = accounts.Accounts()
+    return _acc["a"]
+
+
+def accounts_status():
+    s = core.load_settings()
+    try:
+        users, error = acc().list_users(), None
+    except accounts.AccountsError as e:
+        users, error = [], str(e)
+    return {"users": users, "error": error,
+            "lan_http_login": s.get("lan_http_login", True) is not False}
+
+
+def active_users(but=None):
+    return [u for u in acc().list_users() if not u["disabled"] and u["username"] != but]
+
+
+def user_op(form):
+    """One change to the users, done at once (only adding and setting a password take a moment: the hash).
+    Returns what to show; raises ValueError or AccountsError with a message for the window."""
+    op, name = form.get("op"), str(form.get("username") or "").strip().lower()
+    if op in ("disable", "remove") and not active_users(but=name):
+        raise ValueError("%s is the only user who can sign in. Add another user first." % name)
+    a = acc()
+    if op == "add":
+        a.add_user(name, form.get("password"))
+        return "Added %s. Give them their password yourself." % name
+    if op == "password":
+        a.set_password(name, form.get("password"))
+        return "New password set for %s. They've been signed out everywhere." % name
+    if op == "disable":
+        a.set_disabled(name, True)
+        return "%s can't sign in now, and has been signed out everywhere." % name
+    if op == "enable":
+        a.set_disabled(name, False)
+        return "%s can sign in again." % name
+    if op == "signout":
+        a.sign_out(name)
+        return "%s has been signed out everywhere." % name
+    if op == "remove":
+        a.remove_user(name)
+        return "Removed %s." % name
+    raise ValueError("Unknown change.")
 
 
 # ---- actions (one at a time, in the background) ------------------------------------------------------------------
@@ -391,6 +448,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.allowed():
             return self.reply(403, {"error": "Not allowed"})
         _seen["t"] = time.time()
+        if urllib.parse.urlsplit(self.path).path == "/api/users":
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                form = json.loads(self.rfile.read(n) if 0 <= n <= 4000 else b"x")
+                if not isinstance(form, dict):
+                    raise ValueError("Bad request")
+                return self.reply(200, {"ok": True, "done": user_op(form)})
+            except (ValueError, accounts.AccountsError) as e:
+                return self.reply(400, {"error": str(e)})
         if urllib.parse.urlsplit(self.path).path != "/api/action":
             return self.reply(404, {"error": "Not found"})
         try:

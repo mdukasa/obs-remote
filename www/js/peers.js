@@ -18,11 +18,11 @@ navigator.userAgentData?.getHighEntropyValues?.(["model"]).then(v=>{if(v.model)g
 const phoneName=()=>S.phoneName||guessedName;
 let helloBusy=false,helloOff=false;
 async function hello(away){
-  if(cfg.pw===undefined||helloOff||(helloBusy&&!away))return;
+  if(helloOff||(helloBusy&&!away))return;
   helloBusy=true;
   try{
     const r=await fetch("/api/hello",{method:"POST",keepalive:!!away,cache:"no-store",
-      headers:{"X-OBS-Remote":"1","X-OBS-Remote-Key":await authKey(),"Content-Type":"application/json"},
+      headers:{"X-OBS-Remote":"1","Content-Type":"application/json"},
       body:JSON.stringify({id:S.peerId,name:phoneName(),tab:curTab(),away:!!away})});
     if(r.status===404){helloOff=true;return}  // an older server on the PC
     if(!r.ok||away)return;

@@ -1,7 +1,8 @@
-"""The https address's listener (server.TAILNET_PORT): what it refuses, and the /ws pass-through to OBS."""
+"""The https address's listener (server.TAILNET_PORT): what it refuses. /ws itself: tests/test_ws_login.py."""
 import functools
 import json
 import os
+import shutil
 import socket
 import tempfile
 import threading
@@ -11,32 +12,9 @@ import urllib.request
 from unittest import mock
 
 import support
+import accounts
 import autofix
 import server
-
-
-class FakeOBS:
-    """Answers one websocket handshake with 101, then echoes every byte back, like a stand-in obs-websocket."""
-
-    def __init__(self):
-        self.sock = socket.socket()
-        self.sock.bind(("127.0.0.1", 0))
-        self.sock.listen(1)
-        self.port = self.sock.getsockname()[1]
-        self.request = b""
-        threading.Thread(target=self.run, daemon=True).start()
-
-    def run(self):
-        conn, _ = self.sock.accept()
-        while b"\r\n\r\n" not in self.request:
-            self.request += conn.recv(4096)
-        conn.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
-        while True:
-            data = conn.recv(4096)
-            if not data:
-                break
-            conn.sendall(data)
-        conn.close()
 
 
 class TailnetTests(unittest.TestCase):
@@ -57,11 +35,23 @@ class TailnetTests(unittest.TestCase):
             s.shutdown()
             s.server_close()
 
+    def setUp(self):
+        folder = tempfile.mkdtemp(prefix="obs-remote-tailnet-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        acc = accounts.Accounts(folder, params=(2 ** 4, 8, 1))
+        acc.add_user("imam", "a test password")
+        old, server._store["accounts"] = server._store["accounts"], acc
+        self.addCleanup(server._store.__setitem__, "accounts", old)
+        self.cookie = "%s=%s" % (accounts.SESSION_COOKIE, acc.login("imam", "a test password", "127.0.0.1").token)
+
     def url(self, srv, path):
         return "http://127.0.0.1:%d%s" % (srv.server_address[1], path)
 
-    def req(self, srv, path, method="GET", headers=None):
-        r = urllib.request.Request(self.url(srv, path), method=method, headers=headers or {},
+    def req(self, srv, path, method="GET", headers=None, signed_in=True):
+        headers = dict(headers or {})
+        if signed_in:
+            headers["Cookie"] = self.cookie
+        r = urllib.request.Request(self.url(srv, path), method=method, headers=headers,
                                    data=b"" if method == "POST" else None)
         try:
             with urllib.request.urlopen(r, timeout=10) as res:
@@ -71,7 +61,8 @@ class TailnetTests(unittest.TestCase):
 
     def test_local_only_requests_refused_through_tailscale(self):
         self.assertEqual(self.req(self.lan, "/api/phones")[0], 200)
-        self.assertEqual(self.req(self.ts, "/api/phones")[0], 403)
+        self.assertEqual(self.req(self.ts, "/api/phones")[0], 403)  # even signed in
+        self.assertEqual(self.req(self.ts, "/api/phones", signed_in=False)[0], 401)
         with mock.patch.object(server.http.server.ThreadingHTTPServer, "shutdown") as stop:
             self.assertEqual(self.req(self.ts, "/api/quit", "POST", {"X-OBS-Remote": "1"})[0], 403)
             stop.assert_not_called()
@@ -83,36 +74,13 @@ class TailnetTests(unittest.TestCase):
         self.assertTrue(server.PHONES["100.101.102.103"]["tailscale"])
         self.assertFalse(json.loads(self.req(self.lan, "/api/net")[1])["tailscale"])
 
-    def test_ws_only_on_the_tailnet_listener(self):
-        self.assertEqual(self.req(self.lan, "/ws", headers={"Upgrade": "websocket", "Connection": "Upgrade"})[0], 404)
-        self.assertEqual(self.req(self.ts, "/ws")[0], 400)  # not a websocket request
-
-    def test_ws_passes_bytes_both_ways(self):
-        obs = FakeOBS()
-        cfg = os.path.join(tempfile.mkdtemp(), "config.json")
-        with open(cfg, "w") as f:
-            json.dump({"server_port": obs.port}, f)
-        with mock.patch.object(autofix, "WS_CONFIG", cfg):
-            s = socket.create_connection(("127.0.0.1", self.ts.server_address[1]), timeout=10)
-            s.sendall(b"GET /ws HTTP/1.1\r\nHost: pc.tailnet.ts.net\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                      b"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
-                      b"Sec-WebSocket-Protocol: obswebsocket.json\r\nX-Forwarded-For: 100.1.2.3\r\n"
-                      b"Tailscale-User-Login: someone@example.com\r\n\r\n")
-            head = b""
-            while b"\r\n\r\n" not in head:
-                head += s.recv(4096)
-            self.assertIn(b" 101 ", head.split(b"\r\n")[0] + b" ")
-            s.sendall(b"\x81\x05hello")
-            echoed = b""
-            while len(echoed) < 7:
-                echoed += s.recv(4096)
-            self.assertEqual(echoed, b"\x81\x05hello")
-            s.close()
-        req = obs.request.decode("latin-1")
-        self.assertIn("Host: 127.0.0.1:%d" % obs.port, req)
-        self.assertIn("Sec-WebSocket-Protocol: obswebsocket.json", req)
-        self.assertNotIn("X-Forwarded-For", req)
-        self.assertNotIn("Tailscale-User", req)
+    def test_ws_on_both_listeners_signed_in_only(self):
+        for srv in (self.lan, self.ts):
+            origin = {"Origin": "http://127.0.0.1:%d" % srv.server_address[1]}  # this site's own page
+            self.assertEqual(self.req(srv, "/ws", headers=origin)[0], 400)  # signed in, but not a websocket request
+            self.assertEqual(self.req(srv, "/ws", headers=dict(origin, Upgrade="websocket"), signed_in=False)[0], 401)
+        # no Origin: refused from the tailnet (a program on this PC, on the LAN listener, needs none)
+        self.assertEqual(self.req(self.ts, "/ws", headers={"Upgrade": "websocket"})[0], 403)
 
     def test_ws_says_when_obs_is_closed(self):
         cfg = os.path.join(tempfile.mkdtemp(), "config.json")
@@ -123,7 +91,8 @@ class TailnetTests(unittest.TestCase):
         with open(cfg, "w") as f:
             json.dump({"server_port": port}, f)
         with mock.patch.object(autofix, "WS_CONFIG", cfg):
-            code, _ = self.req(self.ts, "/ws", headers={"Upgrade": "websocket", "Connection": "Upgrade"})
+            code, _ = self.req(self.ts, "/ws", headers={"Upgrade": "websocket", "Connection": "Upgrade",
+                                                        "Origin": "http://127.0.0.1:%d" % self.ts.server_address[1]})
         self.assertEqual(code, 502)
 
     def test_connection_queue_fits_the_whole_page(self):

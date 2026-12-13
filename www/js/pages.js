@@ -72,13 +72,12 @@ function page(id,kind,title,body,{back=true,act="",bind}={}){
   if(back)el.querySelector(".back").onclick=()=>closePage(id);
   bind&&bind(el)}
 function closePage(id){$(id).classList.remove("show");pageState[id]=null;if(id==="pg2"&&pageState.pg1==="settings")openSettings()}
-// (the Connection page isn't redrawn: that would wipe a password half typed in)
 function renderPageIfOpen(){if(pageState.pg1==="settings")openSettings();if(pageState.pg2==="scenes")openScenes();if(pageState.pg2==="dock")openDock()}
 // Escape / the phone's back gesture on a page closes it
 addEventListener("keydown",e=>{if(e.key!=="Escape")return;if(!$("menu").hidden)return closeMenu();
   if($("scrim").classList.contains("show")&&!$("scrim").dataset.lock)return $("scrim").classList.remove("show");
   closeTopPage()});
-function closeTopPage(){if(pageState.pg2&&!(forced&&pageState.pg2==="connection"))return closePage("pg2");if(pageState.pg1&&!forced)closePage("pg1")}
+function closeTopPage(){if(pageState.pg2)return closePage("pg2");if(pageState.pg1)closePage("pg1")}
 $("pscrim").onclick=closeTopPage;  // tablet or computer: a click beside the window
 
 /* Settings: who a change affects decides where it sits. Changes apply at once; only Connect has a button. */
@@ -90,7 +89,8 @@ function openSettings(){
   page("pg1","settings","Settings",`<div class="cols"><div class="col">
     ${upd?`<div class="updc"><div><b>Version ${esc(u.latest)} is ready</b><span>You have ${esc(u.version)}. OBS keeps running while it updates.</span></div><button id="sUpdate">Update</button></div>`:""}
     <div class="sl">${ICON.wifi}Connection</div>
-    <div class="list"><button class="row nav" id="sConn"><span class="cdot${obs.ready?"":" off"}"></span><span class="grow">${obs.ready?`Connected to ${esc(SECURE?location.hostname.split(".")[0]:cfg.host)}`:S.conn==="wait"?"Connecting…":"Not connected"}<small>${obs.ready?esc(S.collection||"OBS")+" · "+viaText():"Tap to check the PC's address and password"}</small></span></button></div>
+    <div class="list"><div class="row"><span class="cdot${obs.ready?"":" off"}"></span><span class="grow">${obs.ready?`Connected to ${esc(/^[\d.:[\]]+$/.test(location.hostname)?location.hostname:location.hostname.split(".")[0])}`:S.conn==="wait"?"Connecting…":"Not connected"}<small>${obs.ready?esc(S.collection||"OBS")+" · "+viaText():"It keeps trying by itself"}</small></span></div>
+      ${ACCT?`<button class="row" id="sSignOut"><span class="grow">Signed in as ${esc(ACCT.user)}<small>Sign out to hand this device to someone else</small></span><span class="v">Sign out</span></button>`:""}</div>
     <div class="sl">${ICON[WIDE.matches&&FINE.matches?"monitor":"phone"]}${dev}</div>
     <div class="list">
       <label class="row"><span class="grow">Name<small>What others using OBS Remote see</small></span><input class="nm" id="sName" maxlength="30" autocomplete="off" placeholder="${esc(guessedName)}" value="${esc(S.phoneName)}"></label>
@@ -113,7 +113,7 @@ function openSettings(){
       ${S.obsVersion?`<div class="row"><span class="grow">OBS Studio</span><span class="v">${esc(S.obsVersion)}</span></div>`:""}
       ${u&&!upd?`<button class="row" id="sCheck"><span class="grow">${u.update&&u.blocked?esc(u.latest)+" is available<small>"+esc(u.blocked)+"</small>":u.latest?"Up to date":"Couldn't check for updates<small>Is the OBS PC online?</small>"}</span><span class="v">Check now</span></button>`:""}
     </div></div></div>`,{bind:el=>{
-    $("sConn").onclick=()=>openConnection(false);
+    if($("sSignOut"))$("sSignOut").onclick=()=>{buzz();confirmSheet("Sign out?","This device stops controlling OBS until someone signs in again.","Sign out",false,signOut)};
     $("sName").onchange=e=>{S.phoneName=e.target.value.replace(/\s+/g," ").trim().slice(0,30);store.set("phoneName",S.phoneName);hello()};
     $("sAwake").onchange=e=>{buzz();S.awake=e.target.checked;store.set("awake",S.awake);keepAwake()};
     $("sKeys").onchange=e=>{buzz();S.keys=e.target.checked;store.set("keys",S.keys)};
@@ -140,34 +140,6 @@ async function loadAutofix(){
   $("sFix").checked=!!a.enabled;$("sFixRow").hidden=$("sFixFoot").hidden=false;
   $("sFix").onchange=e=>{buzz();obs.call("SetPersistentData",{...APPSET,slotValue:{autofix:e.target.checked}})
     .then(()=>{toast(e.target.checked?"Fixing frozen cameras":"Not fixing frozen cameras");setTimeout(loadAutofix,1500)}).catch(fail)}}
-
-/* Connection: who you're connected to; scanning the setup window's QR code is the easy way in.
-   forced = no password yet, or the saved one was refused: this page stays until a connection works. */
-let forced=false;
-function openConnection(force){
-  if(force)forced=true;
-  const layer=forced?"pg1":"pg2",open=forced||!obs.ready;
-  page(layer,"connection","Connection",`
-    ${obs.ready?`<div class="list" style="margin-top:14px"><div class="row"><span class="cdot"></span><span class="grow">Connected<small>${esc(S.collection||"OBS")} · ${esc(SECURE?location.hostname:cfg.host)} · ${viaText()}</small></span></div></div>`:""}
-    <div class="sl">${forced?"Connect to OBS":"Connect to another PC"}</div>
-    <div class="list"><div class="qr">${ICON.qr}<p><b>Scan the code on the PC</b>Open OBS Remote on the OBS PC. Point this phone's camera at the QR code in its window.</p></div></div>
-    <details class="hand"${open?" open":""}><summary>Enter the details by hand</summary>
-      <div class="list flist">
-        <div class="field"${SECURE?" hidden":""}><label for="cHost">OBS PC address</label><input id="cHost" value="${esc(cfg.host)}" inputmode="url" autocapitalize="off" autocomplete="off"></div>
-        <div class="field"${SECURE?" hidden":""}><label for="cPort">Port</label><input id="cPort" value="${esc(cfg.port)}" inputmode="numeric"></div>
-        <div class="field"><label for="cPw">Password</label><input id="cPw" type="password" value="${esc(cfg.pw)}" autocomplete="current-password"></div>
-      </div>
-      <div class="foot">The password is in OBS, under Tools › WebSocket Server Settings.</div>
-      <button class="wide" id="cGo">Connect</button>
-    </details>`,{back:!forced,bind:()=>{
-    $("cGo").onclick=()=>{buzz();
-      cfg.host=$("cHost").value.trim()||cfg.host;cfg.port=+$("cPort").value||4455;cfg.pw=$("cPw").value;
-      store.set("host",cfg.host);store.set("port",cfg.port);store.set("pw",cfg.pw);
-      // Close the page straight away, as the old Save & connect did: if OBS turns out to be closed, the Start OBS
-      // offer underneath must be visible. A wrong password brings this page back (connect → openConnection(true)).
-      forced=false;["pg1","pg2"].forEach(id=>{if(pageState[id]==="connection")closePage(id)});
-      $("imgCam").removeAttribute("src");toast("Connecting to "+cfg.host+"…");obs.close();retry=0;connect()}}})}
-function closeForced(){if(!forced)return;forced=false;closePage("pg1");$("pg2").classList.remove("show");pageState.pg2=null}
 
 /* Scenes: one list with search. Tap a row to use it; star it to make it a key on the Switcher. */
 function openScenes(){
@@ -216,7 +188,7 @@ function confirmUpdate(){const u=S.upd;if(!u)return;
     "Update",false,runUpdate)}
 async function runUpdate(){
   toast("Updating…");
-  let j={};try{const r=await fetch("/api/update",{method:"POST",headers:{"X-OBS-Remote":"1","X-OBS-Remote-Key":await authKey()}});j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Update failed")}
+  let j={};try{const r=await fetch("/api/update",{method:"POST",headers:{"X-OBS-Remote":"1"}});j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Update failed")}
   catch(e){toast(e.message||"Update failed",true,runUpdate);return}
   toast(`Updated to ${j.version}. Reloading…`);
   for(let i=0;i<90;i++){await sleep(1000); // wait for the restarted server, then load the new page

@@ -28,9 +28,9 @@ Control OBS Studio and your PTZ cameras from a phone, tablet or computer on the 
 ## Install (about 5 minutes)
 1. **Download** `OBS-Remote-Setup-….exe` from the [latest release](https://github.com/mdukasa/obs-remote/releases/latest) (*Assets*) and run it. It installs for your Windows user only (no admin needed) and brings everything it needs, Python included.
    Windows may say *Windows protected your PC*, because the installer isn't signed: click **More info** → **Run anyway**.
-2. **The setup window opens** at the end (later: Start menu → **OBS Remote**). Work down its list: turn on OBS's remote control, **Allow phones** through the firewall (Windows asks for permission: click **Yes**) and start OBS Remote. It can also install obs-ptz and set up Tailscale.
+2. **The setup window opens** at the end (later: Start menu → **OBS Remote**). Work down its list: turn on OBS's remote control, **Allow phones** through the firewall (Windows asks for permission: click **Yes**), start OBS Remote, and **Add a user** for each person who may control OBS (you choose their password and give it to them). It can also install obs-ptz and set up Tailscale.
 3. **If you use obs-ptz:** in OBS, *PTZ Controls* dock → settings → **Websocket access** = **Control**. The setup window says how many cameras phones can control, so you can see it worked.
-4. **Scan the QR code** in the setup window with the phone's camera. It opens the app and signs the phone in to OBS in one go. Then add the page to the home screen: on an iPhone, Safari's Share button → **Add to Home Screen** (it then opens full screen like an app); on Android, Chrome's ⋮ menu → **Add to home screen** (a shortcut that opens in Chrome, since phones only fully install apps from https pages).
+4. **Scan the QR code** in the setup window with the phone's camera and **sign in** with that person's username and password (tick *Remember me* on their own phone). Then add the page to the home screen: on an iPhone, Safari's Share button → **Add to Home Screen** (it then opens full screen like an app); on Android, Chrome's ⋮ menu → **Add to home screen** (a shortcut that opens in Chrome, since phones only fully install apps from https pages).
 
 <p align="center"><img src="https://raw.githubusercontent.com/mdukasa/obs-remote-assets/main/screenshots/installer.png" width="620" alt="The setup window: Ready, the QR code for phones, the phones that used it lately, and every check green"></p>
 
@@ -38,13 +38,13 @@ It starts by itself whenever the PC signs in. To see the QR code again, check th
 
 **Without the installer:** download *Source code (zip)* instead, extract it somewhere permanent, and double-click `Install.bat` (it offers to install Python if needed). `Install.bat -Console` asks the same questions in a console (so do the switches below, like `-Port 8766`). If you later run the installer, it takes over from that folder.
 
-The QR code contains the OBS WebSocket password, so only show it to people who may control OBS. Phones can also type it in Settings → *Connection* → *Enter the details by hand* instead.
+The QR code is only the address: everyone signs in with their own account, on the local network too, and OBS's own password never leaves the PC.
 
 Tip: give the OBS PC a **fixed IP address** in your router, so the phone's link never changes.
 
 **Away from the venue's Wi-Fi?** The setup window can set up [Tailscale](https://tailscale.com/) (free; it installs it if needed). Then the same QR code and home-screen icon also work from anywhere, on phones with the Tailscale app signed in to the same account: set everyone up locally, and add Tailscale to a phone whenever it's needed. Setup opens Tailscale's admin page once so you can approve this PC's address (*Machine settings* → *Edit route settings* → tick it → *Save*) and turn off key expiry (*Machine settings* → *Disable key expiry*, or the PC drops off Tailscale after about 6 months); the window ticks both off by itself as soon as you do. Give the PC a fixed IP address in your router. **Stop using Tailscale** undoes it.
 
-**Secure address (optional):** with Tailscale, the setup window can also give the PC an `https://<pc>.<tailnet>.ts.net/` address (**Turn on the secure address**; your tailnet needs *HTTPS Certificates* turned on in Tailscale's DNS settings, and the window links there). Phones with Tailscale that use its code can **keep the screen on** while the app is open, and Chrome and Edge offer **Install app**. It has its own QR code (under the main one) and its own saved login on each phone.
+**Secure address (optional):** with Tailscale, the setup window can also give the PC an `https://<pc>.<tailnet>.ts.net/` address (**Turn on the secure address**; your tailnet needs *HTTPS Certificates* turned on in Tailscale's DNS settings, and the window links there). Phones with Tailscale that use its code can **keep the screen on** while the app is open, and Chrome and Edge offer **Install app**. It has its own QR code (under the main one), and each phone signs in there separately.
 
 ## Updating
 A dot on the ⋮ button means a new version is out. Open ⋮ → **Settings** and tap **Update**, or **Check now** under *About*. OBS keeps running and phones reload by themselves. An installed copy updates by running the new installer quietly, so Windows' Apps list shows the new version too.
@@ -64,7 +64,7 @@ A dot on the ⋮ button means a new version is out. Open ⋮ → **Settings** an
 - **Listen:** tap **Listen** on the Audio tab to hear OBS's monitored sources on the phone, about 0.2 s late; tap again to stop. It's silent until you tap it. The 🎧 button on each source turns OBS monitoring on or off for it. Monitored sources also play on OBS's monitoring device (OBS *Settings → Audio → Advanced*), so point that at a spare output if it's the hall's speakers. The phone hears them even while the PC is muted or turned down (Windows 10 2004 or later).
 - **On the OBS PC:** OBS Remote's icon sits by the clock (Windows may tuck it under the ^ arrow; drag it out to keep it in view). Green dot: connected to OBS; amber: not. Hover for how many phones are using it, click to open the setup window and QR code, right-click to start OBS, restart or stop OBS Remote, or turn on notifications when a frozen camera is fixed or an update is out.
 - **On a computer:** Space = TAKE, 1–9 = the scene keys, arrow keys move the camera and + − zoom while held; **?** lists them (Settings → *Keyboard shortcuts* turns them off). Double-click a scene to take it, right-click it for a projector, right-click a preset to save over it.
-- **Settings (⋮ → Settings):** *Connection* (which PC; scan the setup window's code to change it), *This phone* (picture quality, buttons or joystick), and *OBS*, which changes OBS for every phone (Studio Mode, fixing frozen cameras). Changes apply straight away.
+- **Settings (⋮ → Settings):** *Connection* (which PC, who is signed in, and **Sign out** to hand the phone to someone else), *This phone* (picture quality, buttons or joystick), and *OBS*, which changes OBS for every phone (Studio Mode, fixing frozen cameras). Changes apply straight away.
 
 ## Frozen cameras fix themselves
 Some NDI cameras sometimes freeze: OBS keeps showing the last frame and nothing reports a problem. OBS Remote's server on the OBS PC watches your PTZ cameras' NDI pictures. If one shows exactly the same frame for 20 seconds after it was moving, it re-selects the camera in the NDI source, which brings it back.
@@ -78,7 +78,9 @@ Details: [how auto-reconnect works](docs/FIELD-NOTES.md#auto-reconnect-of-frozen
 | "OBS is closed on the PC" | Tap **Start OBS**. |
 | "OBS is stuck closing" | Its window has gone but it never finished quitting. Tap **Start OBS**: it ends the stuck copy and starts OBS again. |
 | "OBS isn't answering" | OBS is open but its WebSocket server is off. Open OBS Remote from the Start menu and turn it on, or tick it in OBS → *Tools → WebSocket Server Settings*. |
-| "Wrong OBS websocket password" | OBS's password changed. Open OBS Remote from the Start menu and rescan its code, or type the new password on the *Connection* page the app opens. |
+| "Nobody can sign in yet" | No accounts exist on this PC yet. On the OBS PC: Start menu → **OBS Remote** → *Sign-in* → **Add a user**. |
+| Forgotten password | Whoever runs the OBS PC sets a new one: setup window → *Sign-in* → **Set password** next to their name. |
+| "OBS refused OBS Remote's login on the PC" | OBS's WebSocket password was changed while OBS was running. Restart OBS (it saves its settings on exit), then reload the phone. |
 | Setup says the server "didn't start" | It names the program using port 8765. Close it, or run `Install.bat -Port 8766` (the window then uses that port too). |
 | "OBS has no PTZ control for this app" | Install obs-ptz 1.0 (beta) or newer and set *Websocket access* = *Control*. |
 | Camera is very slow even at 100% | Its max speed in the camera's obs-ptz filter in OBS is low. |
@@ -92,15 +94,15 @@ Details: [how auto-reconnect works](docs/FIELD-NOTES.md#auto-reconnect-of-frozen
 Windows Settings → *Apps* → **OBS Remote** → Uninstall (or, in the setup window, *More* → **Uninstall**). Without the installer: double-click `Uninstall.bat`, then delete the folder. Logs are kept in `%LOCALAPPDATA%\OBS Remote`; delete that folder too if you don't need them.
 
 ## Security
-Anyone who can open the page **and** knows the OBS WebSocket password can control OBS, which is the same access the password already gives. Listen, **Start OBS**, going live on YouTube and **Update** also need the password; the phone proves it knows it by answering a one-time challenge, so the password never crosses the network and a copied request can't be replayed. Updates wait while OBS is streaming or recording. The firewall only allows the local network, plus your tailnet if you chose Tailscale; don't forward these ports on your router.
+Every phone and browser signs in with its own account, on the local network too. Accounts are made, given new passwords, signed out, disabled and removed only in the setup window on the OBS PC; nothing on the network can change them. Passwords are stored only as salted scrypt hashes, wrong guesses are slowed down, and sign-in cookies can't be read by scripts. Phones never get OBS's WebSocket password: they reach OBS through OBS Remote, which logs in to OBS for them, and setup closes OBS's own port to the network (a Block rule in Windows Firewall). Updates wait while OBS is streaming or recording. The firewall only lets the local network reach the app, plus your tailnet if you chose Tailscale; don't forward these ports on your router. Details: [docs/AUTH-DESIGN.md](docs/AUTH-DESIGN.md).
 
 ## What setup changes on the PC
 Each change is shown in the setup window, and the ones marked *asks first* happen only when you press its button. Uninstalling undoes them.
 - **OBS:** turns on OBS's WebSocket server, keeping its port and password, or making a password if there is none (*asks first*; OBS closes and opens again). Can install or update the [obs-ptz](https://github.com/glikely/obs-ptz) plugin (*asks first*).
-- **Windows Firewall:** two inbound rules named *OBS Remote - …* for the app's port (8765) and OBS's WebSocket port (4455), open only to the local network, plus your tailnet if you chose Tailscale (*asks first*; Windows asks for permission).
+- **Windows Firewall:** inbound rules named *OBS Remote - …*: the app's port (8765) open only to the local network, plus your tailnet if you chose Tailscale, and OBS's WebSocket port (4455) closed to the network, since phones reach OBS through the app (*asks first*; Windows asks for permission). A machine that drives OBS directly, like a Stream Deck PC, can be let through by adding its address to `"obs_allow"` in `%LOCALAPPDATA%\OBS Remote\settings.json` and pressing **Allow phones** again.
 - **Startup and Start menu:** an *OBS Remote* shortcut in each, so the app's small web server starts when you sign in.
 - **Tailscale** (only if you set it up): installs Tailscale if needed, and shares this PC's own LAN address (a single address, nothing else on the network) with your tailnet. The secure address, if you turn it on, is a `tailscale serve` setting on this PC that only your tailnet can reach.
-- **Files:** the program in `%LOCALAPPDATA%\Programs\OBS Remote` (or the folder you extracted), logs and settings in `%LOCALAPPDATA%\OBS Remote`.
+- **Files:** the program in `%LOCALAPPDATA%\Programs\OBS Remote` (or the folder you extracted), logs, settings and the accounts (`users.json`, `sessions.json`) in `%LOCALAPPDATA%\OBS Remote`.
 
 ## Privacy
 OBS Remote has no accounts, analytics or tracking, and sends nothing about you or your venue anywhere. Phones talk only to the OBS PC. The OBS PC connects to the internet only:

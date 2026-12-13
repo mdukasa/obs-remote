@@ -47,7 +47,8 @@ const ICON={
 };
 document.querySelectorAll("[data-i]").forEach(e=>{e.innerHTML=ICON[e.dataset.i]||""});
 const store={get(k,d){try{const v=localStorage.getItem("obsr."+k);return v===null?d:JSON.parse(v)}catch{return d}},
-             set(k,v){try{localStorage.setItem("obsr."+k,JSON.stringify(v))}catch{}}};
+             set(k,v){try{localStorage.setItem("obsr."+k,JSON.stringify(v))}catch{}},
+             del(k){try{localStorage.removeItem("obsr."+k)}catch{}}};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // Messages at the bottom (a Material 3 snackbar), one at a time. News fades after 2 s; a problem stays until it's
 // dealt with: Dismiss, or Retry when the caller passes what to try again. A newer message replaces it.
@@ -95,14 +96,22 @@ const S={scenes:[],program:"",preview:"",studio:false,stream:{},rec:{},stats:nul
   speed:store.get("speed2",1),collection:"",fav:new Set(),sthumbs:{},
   face:store.get("face","move"),ctrl:store.get("ctrl","buttons"),awake:store.get("awake",true),quality:store.get("quality","balanced"),tab:"tabLive",
   rail:store.get("rail","tabCam"),keys:store.get("keys",true)};  // rail: the side rail's tab on a tablet or computer, kept per device
-const cfg={host:store.get("host",location.hostname||"localhost"),port:store.get("port",4455),pw:store.get("pw","")};
-// Opened at the PC's https address (tailscale serve, set up in the setup window): the page may only open wss://
-// websockets to an address with a certificate, so it reaches OBS through the app's server at /ws, and the PC
-// address and port fields don't apply.
+// Opened at the PC's https address (tailscale serve, set up in the setup window)? Then wss:// to the app's server.
 const SECURE=location.protocol==="https:";
-// Sign-in link: the installer's QR code opens http://PC:8765/#pw=...(&port=...). The #fragment never reaches the
-// server. Save it like a typed-in login, then take it out of the address bar (and the home-screen icon's address).
-(()=>{const h=new URLSearchParams(location.hash.slice(1));if(!h.has("pw")&&!h.has("port"))return;
-  cfg.host=location.hostname||cfg.host;cfg.pw=h.get("pw")||"";cfg.port=+h.get("port")||4455;
-  store.set("host",cfg.host);store.set("port",cfg.port);store.set("pw",cfg.pw);
-  history.replaceState(null,"",location.pathname+location.search)})();
+// Sign-in (docs/AUTH-DESIGN.md): {user} once main.js has asked /api/session. This page is only served signed in;
+// the phone reaches OBS through the app's server at /ws, which logs in to OBS for it: no OBS password here.
+let ACCT=null;
+// The server answers 401 once this browser's session has ended (signed out elsewhere, removed, expired): reload,
+// and the server shows the sign-in page in place of the app.
+const _fetch=window.fetch.bind(window);
+// (Also a page opened before the PC's OBS Remote needed sign-in: it isn't signed in, so it goes there too.)
+window.fetch=async(...a)=>{const r=await _fetch(...a);if(r.status===401)signedOut();return r};
+function signedOut(){if(signedOut.done)return;signedOut.done=true;obs.close();
+  toast(ACCT?"You've been signed out":"OBS Remote now needs you to sign in",true);
+  setTimeout(()=>location.reload(),1200)}
+async function signOut(){try{await fetch("/api/logout",{method:"POST",headers:{"X-OBS-Remote":"1"}})}catch{}
+  signedOut.done=true;obs.close();location.reload()}
+// Up to 1.17 the QR code carried OBS's password (#pw=...) and this phone kept it, with the PC's address and port.
+// None of that is used now: forget it, and take an old code's #fragment out of the address bar.
+["pw","host","port"].forEach(k=>store.del(k));
+if(/(^|[#&])(pw|port)=/.test(location.hash))history.replaceState(null,"",location.pathname+location.search);

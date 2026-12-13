@@ -5,7 +5,6 @@ from unittest import mock
 import support  # noqa: F401
 import core
 
-WS = {"password": "p w", "port": 4456}
 STATUS = {"BackendState": "Running", "CertDomains": ["venue-pc.example-tailnet.ts.net"]}
 
 
@@ -37,16 +36,16 @@ class HttpsTests(unittest.TestCase):
         self.assertFalse(st["on"])
         self.assertEqual(st["other"], "http://127.0.0.1:3000")
 
-    def test_sign_in_url(self):
-        self.assertEqual(core.sign_in_url("192.168.1.50", 8765, WS), "http://192.168.1.50:8765/#pw=p%20w&port=4456")
-        # the https address reaches OBS through the server, so no OBS port
-        self.assertEqual(core.sign_in_url(None, 8765, WS, url="https://pc.ts.net/"), "https://pc.ts.net/#pw=p%20w")
-
     def test_phone_codes_order(self):
         lan = [{"alias": "Ethernet", "ip": "192.168.1.50"}]
-        codes = core.phone_codes(lan, "100.64.0.5", 8765, WS, https="https://pc.ts.net/")
-        self.assertEqual([c["url"] for c in codes], ["http://192.168.1.50:8765/", "https://pc.ts.net/", "http://100.64.0.5:8765/"])
-        self.assertEqual([c["folded"] for c in codes], [False, True, True])
+        codes = core.phone_codes(lan, "100.64.0.5", 8765, https="https://pc.ts.net/")
+        # one Tailscale code: the secure address covers other tailnets too, so no bare 100.x code beside it
+        self.assertEqual([c["url"] for c in codes], ["http://192.168.1.50:8765/", "https://pc.ts.net/"])
+        self.assertEqual([c["folded"] for c in codes], [False, True])
+        self.assertEqual([c["qr"] for c in codes], [c["url"] for c in codes])  # only the address
+        # secure address off: the PC's Tailscale address is the fallback
+        codes = core.phone_codes(lan, "100.64.0.5", 8765)
+        self.assertEqual([c["url"] for c in codes], ["http://192.168.1.50:8765/", "http://100.64.0.5:8765/"])
 
     def test_set_https_commands(self):
         ran = []

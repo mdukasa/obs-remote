@@ -12,6 +12,7 @@ on Listen, streams what OBS monitors (listen.py). Python standard library only.
 import base64
 import functools
 import hashlib
+import http.cookies
 import http.server
 import io
 import ipaddress
@@ -30,10 +31,12 @@ import urllib.parse
 import urllib.request
 import zipfile
 
+import accounts
 import auth
 import autofix
 import listen
 import obsconn
+import paths
 import tray
 import youtube
 
@@ -544,7 +547,125 @@ def csp():
     return _csp["value"]
 
 
+# ---- accounts (docs/AUTH-DESIGN.md) ----
+# Every request needs a signed-in session (Handler.gate), apart from the PUBLIC files the sign-in page needs and the
+# setup window's own LOCAL_ONLY calls. Users are managed in the setup window, on the PC only; the server re-reads them
+# when they change. Phones reach OBS only through /ws, where the server logs in to OBS for them (ws_login).
+SETTINGS_FILE = os.path.join(paths.DATA, "settings.json")
+_settings = {"sig": None, "value": None}
+
+
+def settings():
+    """settings.json in the data folder (also the setup window's: the port lives there). If it can't be read, the
+    last copy that could be is used, else none (every default)."""
+    try:
+        st = os.stat(SETTINGS_FILE)
+    except FileNotFoundError:
+        return {}
+    except OSError:
+        st = None
+    sig = st and (st.st_mtime_ns, st.st_size)
+    if sig is None or sig != _settings["sig"]:
+        try:
+            with open(SETTINGS_FILE, encoding="utf-8") as f:
+                value = json.load(f)
+            if not isinstance(value, dict):
+                raise ValueError
+            _settings.update(sig=sig, value=value)
+        except (OSError, ValueError):  # being rewritten by the setup window this instant, or damaged
+            if _settings["value"] is None:
+                return {}
+    return _settings["value"]
+
+
+_store = {"accounts": None}
+_store_lock = threading.Lock()
+
+
+def store():
+    """The server's one Accounts: one hash slot and one set of throttles for every request."""
+    with _store_lock:
+        if _store["accounts"] is None:
+            _store["accounts"] = accounts.Accounts()
+        return _store["accounts"]
+
+
+# What a signed-out phone may fetch: the sign-in page and what it needs. Exact paths only; anything else is signed-in.
+PUBLIC_GET = {"/login.html", "/js/login.js", "/app.css", "/manifest.webmanifest", "/sw.js", "/icon.svg",
+              "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png", "/favicon.ico",
+              "/api/health", "/api/session"}
+PUBLIC_POST = {"/api/login", "/api/logout"}
+LOCAL_ONLY = {"/api/phones", "/api/quit"}  # the setup window's calls; they check Handler.local() themselves
+# Shown instead of www/login.html if a copy has none. Always 200: setup's start-up check (core.test_page) asks for /.
+LOGIN_MISSING = (b"<!DOCTYPE html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+                 b"<title>OBS Remote</title><p>Sign-in is turned on, but this copy of OBS Remote has no sign-in page. "
+                 b"Update OBS Remote on the PC.</p>")
+TAILSCALE_V4 = ipaddress.ip_network("100.64.0.0/10")
+
+
+WS_MAX = 1 << 20  # largest login message ws_login will read
+
+
+def ws_read(sock, buf):
+    """One whole websocket frame: (first byte, unmasked payload, bytes read past it). buf: bytes already read."""
+    def need(n):
+        nonlocal buf
+        while len(buf) < n:
+            chunk = sock.recv(65536)
+            if not chunk:
+                raise OSError("closed")
+            buf += chunk
+    need(2)
+    n, i = buf[1] & 0x7F, 2
+    if n == 126:
+        need(4)
+        n, i = struct.unpack(">H", buf[2:4])[0], 4
+    elif n == 127:
+        need(10)
+        n, i = struct.unpack(">Q", buf[2:10])[0], 10
+    if n > WS_MAX:
+        raise ValueError("frame too big")
+    mask = None
+    if buf[1] & 0x80:
+        need(i + 4)
+        mask, i = buf[i:i + 4], i + 4
+    need(i + n)
+    payload = buf[i:i + n]
+    if mask:
+        payload = bytes(b ^ mask[k % 4] for k, b in enumerate(payload))
+    return buf[0], payload, buf[i + n:]
+
+
+def ws_frame(payload, masked):
+    """One final text frame. Frames to a server must be masked; frames to a browser must not."""
+    n = len(payload)
+    head = bytes([0x81])
+    flag = 0x80 if masked else 0
+    if n < 126:
+        head += bytes([flag | n])
+    elif n < 65536:
+        head += bytes([flag | 126]) + struct.pack(">H", n)
+    else:
+        head += bytes([flag | 127]) + struct.pack(">Q", n)
+    if not masked:
+        return head + payload
+    mask = os.urandom(4)
+    return head + mask + bytes(b ^ mask[k % 4] for k, b in enumerate(payload))
+
+
+def private_client(ip):
+    """Is this address on a private network, the PC itself, or the tailnet? (The LAN listener's guard rail.)"""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    addr = getattr(addr, "ipv4_mapped", None) or addr
+    return addr.is_private or addr.is_loopback or addr in TAILSCALE_V4
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
+    user = None             # the signed-in user, {"username", "remember"}, once gate() has run
+    extra_headers = ()      # sent by end_headers(): a refreshed session cookie
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
                       ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml"}
 
@@ -556,22 +677,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         if csp():
             self.send_header("Content-Security-Policy", csp())
+        for name, value in self.extra_headers:
+            self.send_header(name, value)
         super().end_headers()
 
-    def send_json(self, code, obj):
+    def send_json(self, code, obj, headers=()):
         body = json.dumps(obj).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
+        for name, value in headers:
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
-    def key_ok(self):
-        """Does the request prove the phone knows OBS's websocket password (auth.py)? If not, answers 403."""
-        why = auth.check(self.headers.get("X-OBS-Remote-Key"))
-        if why:
-            self.send_json(403, {"error": why})
-        return not why
+    def signed_in(self):
+        """For the PC's own actions (Listen, Start OBS, Go live, Update): a signed-in person, not a program on this PC
+        let through as LOCAL_ONLY. The gate has already asked; this answers 401 if not."""
+        if not self.user:
+            self.send_json(401, {"error": "Sign in"})
+        return bool(self.user)
 
     @property
     def via_tailnet(self):
@@ -598,7 +723,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         """Remember which phones used the app lately, for the setup window's "phone connected" line."""
         ip = self.client_address[0]
         if self.via_tailnet:  # tailscale serve passes the phone's own address on
-            ip = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip() or "tailnet"
+            ip = self.client_ip() or "tailnet"
             tailscale = True
         if ip.startswith("::ffff:"):
             ip = ip[7:]
@@ -611,9 +736,177 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if name:
             p["name"] = name
 
+    # ---- guard rails, sign-in and the gate (docs/AUTH-DESIGN.md §6-§8) ----
+
+    def client_ip(self):
+        """The phone's address: the socket's on the LAN listener. On the tailnet listener every connection comes from
+        tailscale serve, which puts the phone's address in X-Forwarded-For, replacing any the phone sent."""
+        if self.via_tailnet:
+            return (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip()
+        ip = self.client_address[0]
+        return ip[7:] if ip.startswith("::ffff:") else ip
+
+    def refuse(self, why):
+        """403 with a reason: JSON for the app's calls, one line of text for a person in a browser."""
+        if self.path.startswith("/api/") or self.path.split("?")[0] == "/ws":
+            self.send_json(403, {"error": why})
+        else:
+            body = ("<!DOCTYPE html><meta charset=utf-8><title>OBS Remote</title><p>%s</p>" % why).encode("utf-8")
+            self.send_response(403)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+        return True
+
+    def refused(self):
+        """The listener guard rail, before sign-in is even asked. True once answered.
+        LAN listener: only private addresses, the tailnet and this PC (catches a router port-forward of the plain-http
+        port). The tailnet listener only hears tailscale serve, and everything there signs in."""
+        if not self.via_tailnet and not private_client(self.client_address[0]):
+            return self.refuse("Reach OBS Remote over its https address.")
+        return False
+
+    def origin_ok(self):
+        """Did a page from this server send it? Stops another site using a signed-in browser's cookie, which matters
+        most for /ws: a websocket isn't covered by CORS. Browsers always send Origin on POSTs and websockets; a request
+        without one is only accepted from a program on this PC (the setup window). tailscale serve passes Host on as
+        the browser sent it, so the comparison holds on the https address too."""
+        origin = self.headers.get("Origin")
+        if not origin:
+            return self.local()
+        host = urllib.parse.urlsplit(origin).netloc.lower()
+        return bool(host) and host == (self.headers.get("Host") or "").lower()
+
+    def cookie(self, name):
+        c = http.cookies.SimpleCookie()
+        try:
+            c.load(self.headers.get("Cookie") or "")
+        except http.cookies.CookieError:
+            return None
+        return c[name].value if name in c else None
+
+    def cookie_header(self, name, value, max_age=None):
+        """HttpOnly and SameSite=Strict always; Secure on the https address (a Secure cookie is dropped on plain http).
+        No max_age: a session cookie, gone when the browser closes."""
+        parts = ["%s=%s" % (name, value), "Path=/", "HttpOnly", "SameSite=Strict"]
+        if max_age is not None:
+            parts.append("Max-Age=%d" % max_age)
+        if self.via_tailnet:
+            parts.append("Secure")
+        return "; ".join(parts)
+
+    def navigation(self, path):
+        """Is a person opening a page (gets the sign-in page), rather than the app fetching something (gets 401)?"""
+        if path.startswith("/api/") or path == "/ws":
+            return False
+        dest = self.headers.get("Sec-Fetch-Dest")
+        if dest:
+            return dest == "document"
+        return path in ("/", "/index.html") or "text/html" in (self.headers.get("Accept") or "")
+
+    def gate(self, method):
+        """First thing for every request. True when it has already been answered (refused, or sent to sign in)."""
+        self.extra_headers, self.user = [], None
+        if self.refused():
+            return True
+        path = self.path.split("?")[0]
+        if (method == "POST" or path == "/ws") and not self.origin_ok():
+            self.send_json(403, {"error": "Not allowed"})
+            return True
+        if path in LOCAL_ONLY and self.local():
+            return False
+        token = self.cookie(accounts.SESSION_COOKIE)
+        self.user = store().session_user(token) if token else None
+        if self.user:
+            if self.user["remember"] and method == "GET" and self.navigation(path):
+                # "Remember me" lasts 30 days from the last visit: give the cookie its 30 days again
+                self.extra_headers.append(("Set-Cookie", self.cookie_header(accounts.SESSION_COOKIE, token,
+                                                                            accounts.LONG_IDLE)))
+            return False
+        if path in (PUBLIC_POST if method == "POST" else PUBLIC_GET):
+            return False
+        if method != "POST" and self.navigation(path):
+            self.serve_login()
+        else:
+            self.send_json(401, {"error": "Sign in"})
+        return True
+
+    def serve_login(self):
+        """The sign-in page in place of whatever was asked for (200, not a redirect, so an installed app stays one)."""
+        try:
+            with open(os.path.join(ROOT, "login.html"), "rb") as f:
+                body = f.read()
+        except OSError:
+            body = LOGIN_MISSING
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def sign_in_allowed(self):
+        """Over https always; on the plain-http LAN address only while settings.json allows it (lan_http_login, on
+        until there's an https address for everyone: docs/AUTH-DESIGN.md §9)."""
+        return self.via_tailnet or settings().get("lan_http_login", True) is not False
+
+    def api_login(self):
+        if not self.sign_in_allowed():
+            return self.send_json(403, {"error": "Sign in over OBS Remote's https address."})
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > 4000:
+                raise ValueError
+            form = json.loads(self.rfile.read(n) or b"{}")
+            if not isinstance(form, dict):
+                raise ValueError
+        except ValueError:
+            return self.send_json(400, {"error": "Bad request"})
+        r = store().login(form.get("username"), form.get("password"), self.client_ip(),
+                          device=self.cookie(accounts.DEVICE_COOKIE), remember=form.get("remember") is True)
+        if not r.ok:
+            return self.send_json(r.status, {"error": r.error},
+                                  [("Retry-After", str(r.retry_after))] if r.retry_after else [])
+        self.send_json(200, {"ok": True, "user": r.username}, [
+            ("Set-Cookie", self.cookie_header(accounts.SESSION_COOKIE, r.token,
+                                              accounts.LONG_IDLE if r.remember else None)),
+            ("Set-Cookie", self.cookie_header(accounts.DEVICE_COOKIE, r.device, accounts.DEVICE_MAX_AGE))])
+
+    def api_logout(self):
+        """End this browser's session. The device cookie stays: it only spares this phone the wrong-password waits."""
+        token = self.cookie(accounts.SESSION_COOKIE)
+        if token:
+            try:
+                store().logout(token)
+            except accounts.AccountsError as e:
+                return self.send_json(503, {"error": str(e)})
+        self.send_json(200, {"ok": True}, [("Set-Cookie", self.cookie_header(accounts.SESSION_COOKIE, "", 0))])
+
+    def do_HEAD(self):
+        if self.gate("HEAD"):
+            return
+        super().do_HEAD()
+
     def do_GET(self):
-        if self.path.split("?")[0] == "/ws" and self.via_tailnet:
+        if self.gate("GET"):
+            return
+        path = self.path.split("?")[0]
+        if path == "/ws":
+            # every phone reaches OBS this way, signed in, on the LAN too (docs/AUTH-DESIGN.md §6)
             return self.ws_proxy()
+        if path == "/api/health":
+            return self.send_json(200, {"ok": True})
+        if path == "/api/session":
+            # for the sign-in page and the app: who is signed in, can this address sign in, and are there any users
+            # yet (none: the sign-in page says to add one on the PC, rather than "wrong password")
+            try:
+                users = store().has_users()
+            except accounts.AccountsError:
+                users = True
+            return self.send_json(200, {"accounts": True, "user": self.user and self.user["username"],
+                                        "signIn": self.sign_in_allowed(), "users": users})
         if self.path.startswith("/api/") and not self.path.startswith("/api/phones"):
             self.note_phone()
         if self.path.split("?")[0] == "/api/phones":
@@ -624,9 +917,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.send_json(200, {"phones": sorted(
                 ({"ip": ip, "ago": int(now - p["seen"]), "tailscale": p["tailscale"], "name": p.get("name")}
                  for ip, p in list(PHONES.items()) if now - p["seen"] < 3600), key=lambda p: p["ago"])})
-        if self.path.split("?")[0] == "/api/challenge":
-            # One-time nonce for the X-OBS-Remote-Key of the next Listen / Start OBS / Go live / Update (auth.py).
-            return self.send_json(200, {"nonce": auth.challenge()})
         if self.path.split("?")[0] == "/api/version":
             # ?fresh=1 is the app's "Check for updates" button. GitHub allows 60 unauthenticated requests an
             # hour, so a fresh check still reuses an answer that is under 15 seconds old.
@@ -674,10 +964,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def ws_proxy(self):
-        """The https address's way to OBS. A page on https:// may only open wss:// websockets, and only to an address
-        with a certificate, so it can't reach obs-websocket at ws://PC:4455. It opens wss://<its own address>/ws
-        instead; tailscale serve turns that into ws:// to this listener, and this passes the bytes on to
-        obs-websocket on this PC, both ways, untouched. OBS checks the password itself, as for a direct connection."""
+        """Every phone's way to OBS, signed in (the gate has checked): ws://<this server>/ws on the LAN, wss:// on the
+        https address (tailscale serve turns it into ws:// to the tailnet listener). OBS's own port is closed to the
+        network (setup's firewall rule), so there's no other way in. The server logs in to OBS for the phone
+        (ws_login), then passes the bytes on to obs-websocket on this PC both ways, untouched; ws_watch closes the
+        connection when the session ends."""
         if (self.headers.get("Upgrade") or "").lower() != "websocket":
             return self.send_json(400, {"error": "Websocket only"})
         try:
@@ -690,13 +981,24 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except OSError:
             return self.send_json(502, {"error": "OBS isn't answering"})
         up.settimeout(None)
-        skip = {"host", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto"}
+        # OBS needs none of these; and no compression, so the login messages (ws_login) can be read and rewritten
+        skip = {"host", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "cookie", "sec-websocket-extensions"}
         head = ["GET / HTTP/1.1", "Host: 127.0.0.1:%d" % port]
         head += ["%s: %s" % (k, v) for k, v in self.headers.items() if k.lower() not in skip and not k.lower().startswith("tailscale-")]
         up.sendall(("\r\n".join(head) + "\r\n\r\n").encode("latin-1"))
         self.close_connection = True
         down = self.connection
         down.settimeout(None)
+        stop = threading.Event()
+        try:
+            if not self.ws_login(up, down):
+                up.close()
+                return
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            up.close()
+            return
+        token = self.cookie(accounts.SESSION_COOKIE)
+        threading.Thread(target=self.ws_watch, args=(token, up, down, stop), daemon=True).start()
 
         def pipe(src, dst):
             try:
@@ -716,14 +1018,66 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         t = threading.Thread(target=pipe, args=(up, down), daemon=True)
         t.start()
         pipe(down, up)
+        stop.set()
         t.join(5)
         up.close()
+
+    def ws_login(self, up, down):
+        """With accounts on, log in to OBS for the signed-in phone: its session is the proof, so it never needs OBS's
+        password (which never leaves the PC). OBS's greeting (op 0 Hello) goes to the phone without its
+        authentication challenge, so the phone sends its Identify (op 1) without an answer; the answer is added here.
+        After that the connection is passed through untouched. False if it couldn't be set up (closed by then)."""
+        buf = b""
+        while b"\r\n\r\n" not in buf:  # OBS's answer to the upgrade (101), passed on as it is
+            chunk = up.recv(65536)
+            if not chunk:
+                return False
+            buf += chunk
+        head, _, buf = buf.partition(b"\r\n\r\n")
+        down.sendall(head + b"\r\n\r\n")
+        if b" 101 " not in head.split(b"\r\n")[0] + b" ":
+            down.sendall(buf)
+            return False
+        b0, hello, buf = ws_read(up, buf)
+        hello = json.loads(hello)
+        if b0 != 0x81 or hello.get("op") != 0:
+            return False
+        challenge = hello["d"].pop("authentication", None)
+        down.sendall(ws_frame(json.dumps(hello).encode(), masked=False) + buf)
+        b0, ident, rest = ws_read(down, b"")
+        ident = json.loads(ident)
+        if b0 != 0x81 or ident.get("op") != 1:
+            return False
+        if challenge:
+            password = auth.obs_password() or ""
+            secret = base64.b64encode(hashlib.sha256((password + challenge["salt"]).encode()).digest()).decode()
+            ident["d"]["authentication"] = base64.b64encode(
+                hashlib.sha256((secret + challenge["challenge"]).encode()).digest()).decode()
+        up.sendall(ws_frame(json.dumps(ident).encode(), masked=True) + rest)
+        return True
+
+    @staticmethod
+    def ws_watch(token, up, down, stop, every=30):
+        """End an OBS connection once its session has (signed out, disabled, removed, expired): a websocket, once
+        open, would otherwise outlive it."""
+        while not stop.wait(every):
+            try:
+                ok = bool(token) and store().session_user(token) is not None
+            except accounts.AccountsError:
+                ok = False  # can't tell: fail closed (the phone reconnects, and the gate decides afresh)
+            if not ok:
+                for sock in (up, down):
+                    try:
+                        sock.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
+                return
 
     def listen(self):
         """Stream what OBS monitors as raw 24 kHz mono s16le until the phone stops (see listen.py)."""
         if os.name != "nt":
             return self.send_json(501, {"error": "Listening needs Windows"})
-        if not self.key_ok():
+        if not self.signed_in():
             return
         q = listen.subscribe()
         try:
@@ -746,13 +1100,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             listen.unsubscribe(q)
 
     def do_POST(self):
+        if self.gate("POST"):
+            return
         # The custom header can't be sent cross-site without a CORS preflight, which this server never allows,
         # so only the app's own page can start an update or OBS.
         if self.headers.get("X-OBS-Remote") != "1":
             return self.send_json(403, {"error": "Not allowed"})
+        if self.path == "/api/login":
+            return self.api_login()
+        if self.path == "/api/logout":
+            return self.api_logout()
         if self.path == "/api/obs/start":
             # Starting OBS needs the same key as Listen: proof the phone knows OBS's websocket password.
-            if not self.key_ok():
+            if not self.signed_in():
                 return
             try:
                 n = int(self.headers.get("Content-Length") or 0)
@@ -776,7 +1136,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path == "/api/hello":
             # Who else has the app open (PEERS). Same key as Listen: only phones that know OBS's password are
             # listed, and only they see the list.
-            if not self.key_ok():
+            if not self.signed_in():
                 return
             try:
                 form = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 2000)) or b"{}")
@@ -789,7 +1149,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.send_json(200, {"others": others})
         if self.path == "/api/youtube/golive":
             # Fills in OBS's YouTube Broadcast Setup dialog on this PC (youtube.py). Same key as Start OBS.
-            if not self.key_ok():
+            if not self.signed_in():
                 return
             try:
                 form = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 20000)) or b"{}")
@@ -807,7 +1167,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path != "/api/update":
             return self.send_json(403, {"error": "Not allowed"})
         # Same key as Start OBS: without it, anything on the network could restart the server mid-service.
-        if not self.key_ok():
+        if not self.signed_in():
             return
         why = update_blocker() or obs_live()
         if why:

@@ -7,11 +7,14 @@ Needs Playwright for Python (pip install playwright); it drives the Edge or Chro
 """
 import functools
 import os
+import shutil
+import tempfile
 import threading
 import unittest
 from unittest import mock
 
 import support
+import accounts
 import auth
 import server
 
@@ -31,6 +34,12 @@ class SmokeTests(unittest.TestCase):
     def setUpClass(cls):
         cls.pw_patch = mock.patch.object(auth, "obs_password", return_value="demo")
         cls.pw_patch.start()
+        # signed in, as everyone is: a user in a folder of its own, and a session for each page (setUp)
+        cls.folder = tempfile.mkdtemp(prefix="obs-remote-smoke-")
+        cls.acc = accounts.Accounts(cls.folder, params=(2 ** 4, 8, 1))
+        cls.acc.fail_floor = 0
+        cls.acc.add_user("tester", "smoke test password")
+        cls.old_store, server._store["accounts"] = server._store["accounts"], cls.acc
         class Quiet(server.Handler):
             def log_message(self, *a):
                 pass
@@ -61,6 +70,8 @@ class SmokeTests(unittest.TestCase):
         cls.srv.shutdown()
         cls.srv.server_close()
         cls.pw_patch.stop()
+        server._store["accounts"] = cls.old_store
+        shutil.rmtree(cls.folder, True)
 
     VIEWPORT = {"width": 400, "height": 860}  # a phone
     TOUCH = True
@@ -68,6 +79,12 @@ class SmokeTests(unittest.TestCase):
 
     def setUp(self):
         self.ctx = self.browser.new_context(viewport=self.VIEWPORT, has_touch=self.TOUCH)
+        # a made-up address per page: sign-ins from one address are rate-limited, and this signs in for every test
+        SmokeTests.n = getattr(SmokeTests, "n", 0) + 1
+        r = self.acc.login("tester", "smoke test password", "10.99.%d.%d" % divmod(SmokeTests.n, 250))
+        self.assertTrue(r.ok, r.error)
+        token = r.token
+        self.ctx.add_cookies([{"name": accounts.SESSION_COOKIE, "value": token, "url": self.url}])
         self.page = self.ctx.new_page()
         self.console = []
         self.page.on("console", lambda m: m.type == "error" and self.console.append(m.text))
@@ -179,8 +196,7 @@ class SmokeTests(unittest.TestCase):
             if keys:
                 break
             self.page.wait_for_timeout(100)
-        self.assertEqual(len(keys), 1)
-        self.assertIsNone(auth.check(keys[0], "demo"), "the page's one-time key should pass the server's check")
+        self.assertEqual(keys, [None])  # the session is the proof now: no OBS-password key
 
 
 class TabletTests(SmokeTests):

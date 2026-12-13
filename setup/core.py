@@ -14,6 +14,7 @@ import argparse
 import concurrent.futures
 import ctypes
 import datetime
+import ipaddress
 import json
 import os
 import re
@@ -34,6 +35,7 @@ ROOT = os.path.dirname(SETUP)
 for _p in (ROOT, SETUP):
     if _p not in sys.path:
         sys.path.insert(0, _p)
+import accounts  # noqa: E402
 import paths  # noqa: E402  (the data folder; also moves files older versions left in the program folder)
 import qr  # noqa: E402
 
@@ -49,6 +51,7 @@ TS_DIR = os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "Tail
 TS_CLI = os.path.join(TS_DIR, "tailscale.exe")
 TS_GUI = os.path.join(TS_DIR, "tailscale-ipn.exe")
 RULE_PAGE, RULE_WS = "OBS Remote - phone page", "OBS Remote - OBS websocket"
+RULE_BLOCK = "OBS Remote - OBS websocket closed"  # docs/AUTH-DESIGN.md §6a; RULE_WS is then only "obs_allow"
 TS_RANGE = "100.64.0.0"
 # Adapters that aren't the phone's Wi-Fi: virtual switches and VPNs, matched on the adapter's name and description.
 NOT_LAN = re.compile(r"vEthernet|Hyper-V|VirtualBox|VMware|WSL|Loopback|Bluetooth|Npcap|Docker|Tailscale|WiFiman|ZeroTier|"
@@ -74,8 +77,18 @@ def load_settings():
 def save_settings(**kw):
     s = load_settings()
     s.update(kw)
-    with open(paths.data("settings.json"), "w", encoding="utf-8") as f:
+    # Whole or not at all: the running server reads this file (the accounts switch) and must never see half of it.
+    path = paths.data("settings.json")
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(s, f, indent=2)
+    for _ in range(50):  # the server may have it open for reading this instant
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            time.sleep(0.05)
+    os.replace(tmp, path)
 
 
 def saved_port():
@@ -518,11 +531,11 @@ def key_expiry_off(st=None):
 def firewall_rules():
     """{rule name: {"remote": "LocalSubnet,...", "port": "8765"} or None}"""
     # Through the firewall's COM interface: the same answer as Get-NetFirewallRule in a third of the time.
-    script = ("$p = New-Object -ComObject HNetCfg.FwPolicy2; $o = @{}; foreach ($n in %s, %s) { $r = $null; "
+    script = ("$p = New-Object -ComObject HNetCfg.FwPolicy2; $o = @{}; foreach ($n in %s, %s, %s) { $r = $null; "
               "try { $r = $p.Rules.Item($n) } catch {}; "
               "$o[$n] = if ($r) { @{ remote = \"$($r.RemoteAddresses)\"; port = \"$($r.LocalPorts)\" } } else { $null } }; "
-              "ConvertTo-Json -Compress -InputObject $o") % (q(RULE_PAGE), q(RULE_WS))
-    return ps_json(script) or {RULE_PAGE: None, RULE_WS: None}
+              "ConvertTo-Json -Compress -InputObject $o") % (q(RULE_PAGE), q(RULE_WS), q(RULE_BLOCK))
+    return ps_json(script) or {RULE_PAGE: None, RULE_WS: None, RULE_BLOCK: None}
 
 
 def rules_allow_tailscale(rules):
@@ -530,19 +543,117 @@ def rules_allow_tailscale(rules):
     return bool(r) and TS_RANGE in r["remote"]
 
 
-def firewall_ok(rules, port, obs_port, tailscale):
-    for name, p in ((RULE_PAGE, port), (RULE_WS, obs_port)):
-        r = rules.get(name)
-        if not r or str(p) not in r["port"].split(",") or (TS_RANGE in r["remote"]) != bool(tailscale):
-            return False
-    return True
+# Closing OBS's port (docs/AUTH-DESIGN.md §6a). A phone that could reach obs-websocket directly would skip signing in,
+# so the port is closed to the network and phones reach OBS through OBS Remote's /ws. Machines that drive OBS
+# themselves (a Stream Deck PC, Companion) can be listed in settings.json "obs_allow" to keep doing so.
+
+def obs_exceptions():
+    """settings.json "obs_allow": addresses still allowed to reach OBS directly. Anything unreadable is left out."""
+    out = []
+    for a in as_list(load_settings().get("obs_allow")):
+        try:
+            out.append(str(ipaddress.ip_network(str(a).strip(), strict=False)))
+        except ValueError:
+            pass
+    return out
+
+
+_TOP = {4: 2 ** 32 - 1, 6: 2 ** 128 - 1}
+
+
+def _span(text):
+    """One firewall address entry as (version, first, last): "a-b", "a/24", "a/255.255.255.0" or "a"."""
+    text = text.strip()
+    if text in ("*", "Any"):
+        return None
+    if "-" in text:
+        a, b = (ipaddress.ip_address(x.strip()) for x in text.split("-", 1))
+        return a.version, int(a), int(b)
+    n = ipaddress.ip_network(text, strict=False)
+    return n.version, int(n.network_address), int(n.broadcast_address)
+
+
+def _spans(entries):
+    """Entries as sorted, merged (version, first, last) spans, so two ways of writing the same addresses compare
+    equal ("*" is everything). Raises ValueError on an entry this can't read."""
+    spans = []
+    for e in entries:
+        s = _span(e)
+        spans += [(4, 0, _TOP[4]), (6, 0, _TOP[6])] if s is None else [s]
+    merged = []
+    for v, lo, hi in sorted(spans):
+        if merged and merged[-1][0] == v and lo <= merged[-1][2] + 1:
+            merged[-1] = (v, merged[-1][1], max(merged[-1][2], hi))
+        else:
+            merged.append((v, lo, hi))
+    return merged
+
+
+def block_ranges(allow=()):
+    """Every address, IPv4 and IPv6, except the allowed ones, as firewall ranges ("first-last")."""
+    out, kept = [], _spans(allow)
+    for v in (4, 6):
+        cls, nxt = (ipaddress.IPv4Address if v == 4 else ipaddress.IPv6Address), 0
+        for _, lo, hi in (s for s in kept if s[0] == v):
+            if lo > nxt:
+                out.append("%s-%s" % (cls(nxt), cls(lo - 1)))
+            nxt = hi + 1
+        if nxt <= _TOP[v]:
+            out.append("%s-%s" % (cls(nxt), cls(_TOP[v])))
+    return out
+
+
+def is_allowed(ip, allow):
+    """Is this address one of the exceptions?"""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    addr = getattr(addr, "ipv4_mapped", None) or addr
+    return any(v == addr.version and lo <= int(addr) <= hi for v, lo, hi in _spans(allow))
+
+
+def _same(rule, port, entries):
+    try:
+        return bool(rule) and str(port) in rule["port"].split(",") and \
+            _spans(rule["remote"].split(",")) == _spans(entries)
+    except ValueError:
+        return False
+
+
+def firewall_ok(rules, port, obs_port, tailscale, allow=None):
+    """Are the rules what apply_firewall would make now? allow defaults to settings.json "obs_allow"."""
+    allow = obs_exceptions() if allow is None else allow
+    page, ws, block = rules.get(RULE_PAGE), rules.get(RULE_WS), rules.get(RULE_BLOCK)
+    if not page or str(port) not in page["port"].split(",") or (TS_RANGE in page["remote"]) != bool(tailscale):
+        return False
+    if not _same(block, obs_port, block_ranges(allow)):
+        return False
+    return _same(ws, obs_port, allow) if allow else ws is None
 
 
 def apply_firewall(port, obs_port, tailscale, remove=False):
-    """Add (or remove) the rules through firewall.ps1, run as admin. Returns its exit code; raises Declined."""
+    """Add (or remove) the rules through firewall.ps1, run as admin. Returns its exit code; raises Declined.
+    Opens the phone page's port to this network (and the tailnet); closes OBS's port to the network but for
+    settings.json "obs_allow"."""
     args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(SETUP, "firewall.ps1")]
-    args += ["-Remove"] if remove else ["-Port", str(port), "-ObsPort", str(obs_port)] + (["-Tailscale"] if tailscale else [])
+    if remove:
+        return shell_run("powershell", args + ["-Remove"], admin=True)
+    allow = obs_exceptions()
+    args += ["-Port", str(port), "-ObsPort", str(obs_port)] + (["-Tailscale"] if tailscale else [])
+    args += ["-BlockFrom", ",".join(block_ranges(allow))] + (["-ObsFrom", ",".join(allow)] if allow else [])
     return shell_run("powershell", args, admin=True)
+
+
+def obs_clients(obs_port):
+    """Other machines connected straight to OBS right now ([{"ip", "name"}]): what closing its port would cut off."""
+    # (this PC through its own LAN address has the same address at both ends; like 127.0.0.1, never filtered)
+    script = ("$o = @(Get-NetTCPConnection -LocalPort %d -State Established -ErrorAction SilentlyContinue | "
+              "Where-Object { $_.RemoteAddress -ne $_.LocalAddress } | "
+              "ForEach-Object { $_.RemoteAddress } | Where-Object { $_ -notmatch '^(127\\.|::1$|::ffff:127\\.)' } | "
+              "Sort-Object -Unique | ForEach-Object { $n = ''; try { $n = [Net.Dns]::GetHostEntry($_).HostName } catch {}; "
+              "@{ ip = $_; name = $n } }); ConvertTo-Json -Compress -InputObject $o") % int(obs_port)
+    return as_list(ps_json(script, timeout=30))
 
 
 # ---- the OBS Remote server -----------------------------------------------------------------------------------
@@ -754,18 +865,6 @@ def page_url(host, port):
     return "http://%s:%d/" % (host, port)
 
 
-def sign_in_url(host, port, ws, url=None):
-    """The page address (or url) plus the OBS login in the #fragment, which browsers never send to the server. The
-    page saves it and removes it from the address bar. Re-run setup after changing OBS's password. The https address
-    reaches OBS through the server (/ws), so it needs no OBS port."""
-    login = []
-    if ws["password"]:
-        login.append("pw=" + urllib.parse.quote(ws["password"], safe=""))
-    if ws["port"] != 4455 and not url:
-        login.append("port=%d" % ws["port"])
-    return (url or page_url(host, port)) + ("#" + "&".join(login) if login else "")
-
-
 def remove_phone_pages():
     """Versions before 1.11 wrote the QR codes, with the OBS password, to Phone address.html / .txt in the program
     folder. The setup window shows them now, so those files go."""
@@ -776,18 +875,22 @@ def remove_phone_pages():
             pass
 
 
-def phone_codes(lan, ts_ip, port, ws, https=None):
+def phone_codes(lan, ts_ip, port, https=None):
     """[{label, url, qr, folded}]: a code per LAN address; then, folded away, the secure https address when it's on,
     and the PC's own Tailscale address (Tailscale doesn't pass routes on when a PC is shared into another tailnet, so
-    phones there need it)."""
+    phones there need it). A code is only the address: people sign in with their own accounts, and OBS's password
+    never leaves the PC (up to 1.17 the code carried it, as #pw=...)."""
     out = [{"label": "On this network (%s)" % a["alias"], "url": page_url(a["ip"], port),
-            "qr": sign_in_url(a["ip"], port, ws), "folded": False} for a in lan]
+            "qr": page_url(a["ip"], port), "folded": False} for a in lan]
+    # One Tailscale code, not two: the secure address's name resolves in other tailnets this PC is shared into too
+    # (MagicDNS gives sharees the full name), so the bare 100.x code is only the fallback while it's off.
     if https:
-        out.append({"label": "Secure address for phones with Tailscale (keeps the screen on, installs as an app)",
-                    "url": https, "qr": sign_in_url(None, port, ws, url=https), "folded": True})
-    if ts_ip:
+        out.append({"label": "Secure address for phones with Tailscale, in any tailnet this PC is in or shared into "
+                             "(keeps the screen on, installs as an app)",
+                    "url": https, "qr": https, "folded": True})
+    elif ts_ip:
         out.append({"label": "Code for phones in another tailnet (this PC's Tailscale address)", "url": page_url(ts_ip, port),
-                    "qr": sign_in_url(ts_ip, port, ws), "folded": True})
+                    "qr": page_url(ts_ip, port), "folded": True})
     return out
 
 
@@ -1064,12 +1167,19 @@ def run_install(args):
 
     # ---- 3. Firewall (needs admin, asks once) ----
     fw_label = "Windows Firewall"
-    reach = "phones on this network" + (" and Tailscale" if use_ts else "") + " can connect"
+    reach = ("phones on this network" + (" and Tailscale" if use_ts else "") + " can connect; OBS's own port is "
+             "closed to the network")
     if args.skip_firewall:
         con.step(3, check("firewall", fw_label, "info", "skipped (-SkipFirewall)"))
     elif firewall_ok(rules, port, ws["port"], use_ts):
         con.step(3, check("firewall", fw_label, "ok", reach))
     else:
+        if not rules.get(RULE_BLOCK):
+            allowed = obs_exceptions()
+            for c in (c for c in obs_clients(ws["port"]) if not is_allowed(c["ip"], allowed)):
+                con.hint("%s%s drives OBS directly and will be cut off. If it should keep doing so, add its address "
+                         "to \"obs_allow\" in %s and run Install.bat again." % (c["ip"], " (%s)" % c["name"] if c["name"]
+                                                                            else "", paths.data("settings.json")))
         con.say("              Windows will ask for permission next: click Yes.", "Cyan")
         try:
             code = apply_firewall(port, ws["port"], use_ts)
@@ -1176,9 +1286,9 @@ def run_install(args):
         con.say("   This PC has no local network connection right now, so phones can't reach it yet.", "Yellow")
         con.say("   Connect it to the network, then run Install.bat again.", "Yellow")
     else:
-        con.say("  On each phone, on the same Wi-Fi as this PC, scan this code. It opens OBS Remote signed in:")
+        con.say("  On each phone, on the same Wi-Fi as this PC, scan this code, then sign in with that person's account:")
         con.say()
-        con.qr(sign_in_url(lan[0]["ip"], port, ws))
+        con.qr(page_url(lan[0]["ip"], port))
         con.say("        " + page_url(lan[0]["ip"], port), "White")
         for a in lan[1:]:
             con.say("        also: %s   (%s)" % (page_url(a["ip"], port), a["alias"]), "DarkGray")
@@ -1192,12 +1302,20 @@ def run_install(args):
             con.say()
             if con.ask("Show the Tailscale code too, for phones away from this Wi-Fi?", False):
                 con.say("  Over Tailscale (the phone needs the Tailscale app, signed in to the same account):")
-                con.qr(sign_in_url(ts["ip"], port, ws))
+                con.qr(page_url(ts["ip"], port))
                 con.say("        " + page_url(ts["ip"], port), "White")
 
     con.say()
-    con.say("  To see the code%s again, open OBS Remote from the Start menu.%s" % ("s" if use_ts and not route_ok else "",
-            " The code contains the OBS password: only show it to people who may control OBS." if ws["password"] else ""))
+    try:
+        anyone = accounts.Accounts().has_users()
+    except Exception:
+        anyone = True
+    if not anyone:
+        con.say()
+        con.say("  NEXT: nobody can sign in yet. Open OBS Remote from the Start menu > Sign-in > Add a user,", "Yellow")
+        con.say("  once for each person who controls OBS.", "Yellow")
+    con.say("  To see the code%s again, or add people, open OBS Remote from the Start menu."
+            % ("s" if use_ts and not route_ok else ""))
     if not (route_ok and lan and lan[0]["dhcp"]):
         con.say("  Tip: give this PC a fixed IP address in your router, so the code never changes.", "DarkGray")
     return 0

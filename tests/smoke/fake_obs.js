@@ -8,7 +8,6 @@
   addEventListener("error", e => window.__errors.push("error: " + e.message));
   addEventListener("unhandledrejection", e => window.__errors.push("rejection: " + (e.reason && e.reason.message || e.reason)));
   document.addEventListener("securitypolicyviolation", e => window.__errors.push("CSP: " + e.violatedDirective + " " + e.blockedURI));
-  localStorage.setItem("obsr.pw", JSON.stringify("demo"));
   localStorage.setItem("obsr.dev", JSON.stringify("cam1"));
   const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
   const scenes = ["Main camera", "Wide shot", "Slides", "Speaker + slides", "Break", "Ending"];

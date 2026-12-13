@@ -46,7 +46,7 @@ async function ytGoLive(f){if(ytBusy)return;buzz();
   sheet(`<h3>Going live…</h3><p>Setting up the broadcast in OBS on the PC. This takes a few seconds.</p><div class="busy" role="progressbar" aria-label="Going live"></div>`);lock(true);
   ytBusy=true;
   try{
-    const r=await fetch("/api/youtube/golive",{method:"POST",headers:{"X-OBS-Remote":"1","X-OBS-Remote-Key":await authKey(),"Content-Type":"application/json"},
+    const r=await fetch("/api/youtube/golive",{method:"POST",headers:{"X-OBS-Remote":"1","Content-Type":"application/json"},
       body:JSON.stringify({title:f.title,description:f.description,privacy:f.privacy[0],category:f.category[0],latency:f.latency[0],kids:f.kids,dvr:f.dvr,dryRun:!!f.dryRun})});
     const j=await r.json().catch(()=>({}));
     if(j.noAccount&&!f.dryRun){await obs.call("StartStream");lock(false);$("scrim").classList.remove("show");return toast("Stream starting")}
