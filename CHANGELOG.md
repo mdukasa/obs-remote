@@ -5,6 +5,8 @@ release notes (the phone's Update prompt shows them), so write it for the people
 
 ## Unreleased
 
+## 1.18.1 (2026-12-13)
+
 **Update from the PC**
 - OBS Remote's window on the PC (Start menu › OBS Remote) now says when a new version is out, under *OBS Remote server*, with an **Update** button. It updates the same way as the app's Settings › Update: OBS keeps running, and the update waits while OBS is streaming or recording. The window closes for a moment and opens again by itself.
 - The tray icon's "new version" notice now opens that window when you click it.
