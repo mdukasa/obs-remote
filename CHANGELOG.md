@@ -5,6 +5,8 @@ release notes (the phone's Update prompt shows them), so write it for the people
 
 ## Unreleased
 
+## 1.18.0 (2026-12-13)
+
 **Before you update: add your users on the OBS PC.** From this version everyone signs in with their own account, and nobody can until at least one exists. Right after updating, open OBS Remote from the Start menu on the OBS PC, go to **Sign-in**, and **Add a user** for each person who controls OBS. Until then, phones show "Nobody can sign in yet".
 
 **Sign-in with your own account**
