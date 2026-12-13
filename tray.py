@@ -21,6 +21,7 @@ LRESULT = ctypes.c_ssize_t
 WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 WM_DESTROY, WM_CLOSE, WM_COMMAND, WM_TIMER, WM_NULL, WM_USER = 0x2, 0x10, 0x111, 0x113, 0x0, 0x400
 WM_LBUTTONUP, WM_RBUTTONUP = 0x202, 0x205
+NIN_BALLOONUSERCLICK = 0x405  # a click on the notification itself
 WM_TRAY = WM_USER + 20
 NIM_ADD, NIM_MODIFY, NIM_DELETE = 0, 1, 2
 NIF_MESSAGE, NIF_ICON, NIF_TIP, NIF_INFO, NIF_SHOWTIP = 0x1, 0x2, 0x4, 0x10, 0x80
@@ -242,7 +243,7 @@ class Tray:
             if last and last is not self.seen["events"]:
                 info = ("Camera picture fixed", "%s: %s" % (last["source"], last["what"]))
             elif update and update != self.seen["update"]:
-                info = ("OBS Remote %s is out" % update, "Tap Update in the app's Settings.")
+                info = ("OBS Remote %s is out" % update, "Click here to open OBS Remote and update.")
         self.seen.update(started=True, events=last, update=update)
         self._notify(NIM_MODIFY, info)
 
@@ -285,7 +286,7 @@ class Tray:
     def _wndproc(self, hwnd, msg, wp, lp):
         try:
             if msg == WM_TRAY:
-                if lp == WM_LBUTTONUP:
+                if lp in (WM_LBUTTONUP, NIN_BALLOONUSERCLICK):
                     self.hooks["open_panel"]()
                 elif lp == WM_RBUTTONUP:
                     self._do(self._menu())

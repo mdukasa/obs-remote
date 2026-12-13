@@ -943,6 +943,26 @@ def was_set_up():
     return bool(load_settings()) or os.path.exists(startup_shortcut())
 
 
+# The setup window's Update leaves this note: the installer stops the window with everything else from this folder, and a
+# silent install doesn't open it again, so "core.py start" (the installer's last step) does when it finds the note.
+REOPEN_NOTE = paths.data("reopen-panel")
+
+
+def reopen_panel_if_asked(max_age=900):
+    """Open the setup window again after an update started from it (REOPEN_NOTE, at most max_age s old)."""
+    try:
+        age = time.time() - os.path.getmtime(REOPEN_NOTE)
+        os.remove(REOPEN_NOTE)
+    except OSError:
+        return False
+    if age > max_age:
+        return False
+    exe = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    subprocess.Popen([exe if os.path.exists(exe) else sys.executable, os.path.join(SETUP, "core.py"), "panel"],
+                     cwd=ROOT, creationflags=DETACHED, close_fds=True)
+    return True
+
+
 def start_here():
     """After the installer: on a PC where OBS Remote was set up before (by any copy), take over: stop the old server,
     start this one, and point Startup and the Start menu here. On a new PC do nothing; the setup window walks
@@ -1340,7 +1360,9 @@ def main(argv=None):
     sub.add_parser("stop", help="(installer) stop this folder's server and setup window")
     args = ap.parse_args(argv)
     if args.cmd == "start":
-        return start_here()
+        code = start_here()
+        reopen_panel_if_asked()
+        return code
     if args.cmd == "stop":
         stop_folder()
         return 0

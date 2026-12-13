@@ -96,7 +96,7 @@ class GuardRailTests(GateBase):
             code, _, body = self.req("/")
             self.assertEqual(code, 403)
             self.assertIn(b"https address", body)
-            code, _, body = self.req("/api/version")
+            code, _, body = self.req("/api/autofix")
             self.assertEqual((code, json.loads(body)["error"]), (403, "Reach OBS Remote over its https address."))
 
     def test_funnel_gets_the_sign_in_page(self):
@@ -114,7 +114,7 @@ class AlwaysOnTests(GateBase):
             code, _, body = self.req("/")
             self.assertEqual(code, 200)
             self.assertNotIn(b"js/main.js", body)
-            self.assertEqual(self.req("/api/version", headers={"Accept": "*/*"})[0], 401)
+            self.assertEqual(self.req("/api/autofix", headers={"Accept": "*/*"})[0], 401)
             self.assertEqual(self.req("/ws", headers={"Upgrade": "websocket", "Accept": "*/*"})[0], 401)
 
     def test_old_challenge_is_gone(self):
@@ -133,7 +133,7 @@ class GateTests(GateBase):
         self.assertEqual(h["Cache-Control"], "no-store")
 
     def test_signed_out_app_files_and_api_get_401(self):
-        for path in ("/js/main.js", "/api/version", "/api/challenge", "/api/obs", "/index.html?x=1"):
+        for path in ("/js/main.js", "/api/autofix", "/api/challenge", "/api/obs", "/index.html?x=1"):
             code = self.req(path, headers={"Accept": "*/*", "Sec-Fetch-Dest": "script" if path.endswith(".js")
                                            else "empty"})[0]
             self.assertEqual(code, 401, path)
@@ -180,7 +180,7 @@ class GateTests(GateBase):
         cookie = self.session(remember=True)
         _, h, _ = self.req("/", headers={"Cookie": cookie})
         self.assertIn("Max-Age=%d" % accounts.LONG_IDLE, h["Set-Cookie"])
-        _, h, _ = self.req("/api/version", headers={"Cookie": cookie, "Accept": "*/*"})
+        _, h, _ = self.req("/api/autofix", headers={"Cookie": cookie, "Accept": "*/*"})
         self.assertIsNone(h["Set-Cookie"])
         _, h, _ = self.req("/", headers={"Cookie": self.session()})  # not remembered: nothing to refresh
         self.assertIsNone(h["Set-Cookie"])
@@ -214,12 +214,12 @@ class GateTests(GateBase):
         code, h, _ = self.req("/api/logout", "POST", headers={"Cookie": cookie})
         self.assertEqual(code, 200)
         self.assertIn("Max-Age=0", h["Set-Cookie"])
-        self.assertEqual(self.req("/api/version", headers={"Cookie": cookie, "Accept": "*/*"})[0], 401)
+        self.assertEqual(self.req("/api/autofix", headers={"Cookie": cookie, "Accept": "*/*"})[0], 401)
 
     def test_disabled_user_is_out_at_once(self):
         cookie = self.session()
         self.acc.set_disabled("imam", True)
-        self.assertEqual(self.req("/api/version", headers={"Cookie": cookie, "Accept": "*/*"})[0], 401)
+        self.assertEqual(self.req("/api/autofix", headers={"Cookie": cookie, "Accept": "*/*"})[0], 401)
 
     def test_lan_sign_in_can_be_turned_off(self):
         self.cfg = {"lan_http_login": False}
@@ -291,6 +291,21 @@ class LocalOnlyTests(GateBase):
         self.assertEqual(self.req("/api/phones", headers={"Accept": "*/*"}, tailnet=True)[0], 401)
         cookie = self.session(tailnet=True)
         self.assertEqual(self.req("/api/phones", headers={"Accept": "*/*", "Cookie": cookie}, tailnet=True)[0], 403)
+
+    def test_setup_window_can_update(self):
+        # the setup window's Update: a program on this PC, no session and no Origin
+        rel = {"version": "9.9.9", "tag": "v9.9.9", "notes": "", "url": None}
+        with mock.patch.object(server, "latest_release", return_value=rel),                 mock.patch.object(server, "update_blocker", return_value=None),                 mock.patch.object(server, "obs_live", return_value=None),                 mock.patch.object(server, "install_update", return_value="9.9.9") as inst,                 mock.patch.object(server, "INSTALLED", True):
+            code, _, body = self.req("/api/version", headers={"Accept": "*/*"})
+            self.assertEqual((code, json.loads(body)["latest"]), (200, "9.9.9"))
+            code, _, body = self.req("/api/update", "POST", origin=False)
+            self.assertEqual((code, json.loads(body)["version"]), (200, "9.9.9"))
+            self.assertEqual(inst.call_count, 1)
+            # not from the tailnet without a session, and not from another site's page
+            self.assertEqual(self.req("/api/update", "POST", tailnet=True, origin=False)[0], 403)
+            self.assertEqual(self.req("/api/update", "POST", tailnet=True)[0], 401)
+            self.assertEqual(self.req("/api/update", "POST", headers={"Origin": "https://evil.example"})[0], 403)
+            self.assertEqual(inst.call_count, 1)
 
 
 class SettingsTests(unittest.TestCase):

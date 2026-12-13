@@ -47,7 +47,7 @@ Tip: give the OBS PC a **fixed IP address** in your router, so the phone's link 
 **Secure address (optional):** with Tailscale, the setup window can also give the PC an `https://<pc>.<tailnet>.ts.net/` address (**Turn on the secure address**; your tailnet needs *HTTPS Certificates* turned on in Tailscale's DNS settings, and the window links there). Phones with Tailscale that use its code can **keep the screen on** while the app is open, and Chrome and Edge offer **Install app**. It has its own QR code (under the main one), and each phone signs in there separately.
 
 ## Updating
-A dot on the ⋮ button means a new version is out. Open ⋮ → **Settings** and tap **Update**, or **Check now** under *About*. OBS keeps running and phones reload by themselves. An installed copy updates by running the new installer quietly, so Windows' Apps list shows the new version too.
+A dot on the ⋮ button means a new version is out. Open ⋮ → **Settings** and tap **Update**, or **Check now** under *About*. On the OBS PC, OBS Remote's window (Start menu → **OBS Remote**) shows it too, under *OBS Remote server*, with an **Update** button. OBS keeps running and phones reload by themselves. An installed copy updates by running the new installer quietly, so Windows' Apps list shows the new version too.
 
 ## Using it
 - **Scenes:** in Studio Mode, tap a scene to preview it, then **TAKE** (OBS's chosen transition). With Studio Mode off, a tap goes straight to program.

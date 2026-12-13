@@ -256,7 +256,7 @@ function renderJob(j) {
 // Each action's icon, so the same action looks the same wherever it appears.
 const ACT_ICON = {ws_on: "power", firewall: "shieldCheck", server: "play", ptz: "download", ts_install: "download",
                   ts_open: "external", ts_admin: "external", ts_on: "globe", ts_off: "x", uninstall: "trash",
-                  https_on: "shieldCheck", https_off: "x", ts_dns: "external"};
+                  https_on: "shieldCheck", https_off: "x", ts_dns: "external", update: "download"};
 const btn = (name, label, cls = "", confirmText = "", icon = ACT_ICON[name]) =>
   `<button class="${cls}" data-act="${name}" data-confirm="${esc(confirmText)}">${ICON[icon] || ""}${esc(label)}</button>`;
 // Each card's icon
@@ -301,9 +301,17 @@ function cards() {
     : card("firewall", "warn", "Windows Firewall", fw.exists ? "The rules don't match the current settings, so phones may not connect." : "Phones can't connect yet.",
         {actions: btn("firewall", "Allow phones", "primary"), hints: ["Windows will ask for permission: click Yes."]});
 
+  // Updates: asked of the server (it checks GitHub), which also does the update, as for a phone's Update
+  const u = S.update, live2 = o.streaming || o.recording;
+  const updLine = !u ? "" : u.blocked ? subline("info", esc(u.blocked), "download")
+    : u.update ? subline("warn", `Version ${esc(u.latest)} is out (you have ${esc(u.version)}).` + (u.url ? ` <a href="${esc(u.url)}" target="_blank" rel="noopener">What's new</a>` : ""), "download")
+    : u.latest ? subline("ok", `Version ${esc(u.version)}, the latest.`, "download") : "";
+  const updBtn = u && u.update && !u.blocked
+    ? btn("update", `Update to ${u.latest}`, "primary", "OBS keeps running. OBS Remote restarts, so phones lose OBS for about 15 seconds and reconnect by themselves." + (S.installed ? " This window closes for a moment and opens again." : "") + (live2 ? " OBS is live right now, so the update will wait: try again when it has stopped." : ""))
+    : "";
   out.server = sv.answering
     ? card("server", sv.startup ? "ok" : "warn", "OBS Remote server", `Running on port ${S.port}` + (sv.startup ? ", and starts whenever this PC signs in." : "."),
-        {actions: btn("server", sv.startup ? "Restart" : "Start with Windows", sv.startup ? "" : "primary", "", sv.startup ? "refresh" : "play"),
+        {sub: updLine, actions: updBtn + btn("server", sv.startup ? "Restart" : "Start with Windows", sv.startup ? "" : "primary", "", sv.startup ? "refresh" : "play"),
          hints: sv.startup ? [] : ["It won't start by itself after a restart."]})
     : card("server", "fail", "OBS Remote server", "Not running, so phones can't open the app." + (sv.error ? ` <span class="small">(${esc(sv.error)})</span>` : ""),
         {actions: btn("server", "Start it", "primary")});

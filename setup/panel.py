@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 import traceback
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -64,6 +65,41 @@ def local_get(port, path, timeout=2):
         return json.loads(r.read())
 
 
+def local_post(port, path, timeout=60):
+    """POST to the server as a program on this PC (no Origin, so Handler.origin_ok trusts it as local). Returns
+    (status, json); an error answer is returned too, not raised."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    req = urllib.request.Request("http://127.0.0.1:%d%s" % (port, path), data=b"", method="POST",
+                                 headers={"X-OBS-Remote": "1"})
+    try:
+        with opener.open(req, timeout=timeout) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read() or b"{}")
+        except ValueError:
+            return e.code, {}
+
+
+def update_status(port, fresh=False):
+    """{version, latest, update, blocked, url} from the server (it asks GitHub, cached there), or None."""
+    try:
+        return local_get(port, "/api/version" + ("?fresh=1" if fresh else ""), timeout=15)
+    except Exception:
+        return None
+
+
+def update_cached(port):
+    """update_status, re-asked every 10 minutes (the server asks GitHub at most that often), and again as soon as
+    the server answers after it couldn't."""
+    v = _cache.get("update")
+    if v and v[1] and time.time() - v[0] < 600:
+        return v[1]
+    r = update_status(port)
+    _cache["update"] = (time.time(), r)
+    return r
+
+
 def phones(port):
     try:
         return local_get(port, "/api/phones").get("phones") or []
@@ -83,7 +119,8 @@ def status():
                     page=lambda: core.test_page(port),
                     running=core.obs_running,
                     probe=lambda: core.obs_probe(ws, timeout=3),
-                    phones=lambda: phones(port))
+                    phones=lambda: phones(port),
+                    update=lambda: update_cached(port))
     ts, rules, lan = g["ts"], g["rules"], g["lan"]
     chosen = core.rules_allow_tailscale(rules)
     route = core.read_route_mark()
@@ -117,6 +154,7 @@ def status():
                    "startmenu": os.path.exists(core.start_menu_shortcut())},
         "lan": lan, "codes": codes, "phones": g["phones"], "job": job,
         "accounts": accounts_status(),
+        "update": g["update"], "installed": os.path.exists(os.path.join(core.ROOT, "unins000.exe")),
     }
 
 
@@ -360,6 +398,41 @@ def act_server():
     return "OBS Remote is running, and starts whenever this PC signs in."
 
 
+def act_update():
+    """Update OBS Remote: the server does it, as for a phone's Update (it checks GitHub's checksum, and waits while OBS
+    is live). An installed copy runs the new installer, which closes this window and starts the server again; then
+    the new copy's "core.py start" opens this window again (core.REOPEN_NOTE)."""
+    port = core.saved_port()
+    say("Checking GitHub for the latest version...")
+    u = update_status(port, fresh=True)
+    if not u:
+        raise Failed("Couldn't ask OBS Remote's server. Is it running? Start it above, then try again.")
+    if u.get("blocked"):
+        raise Failed(u["blocked"])
+    if not u.get("latest"):
+        raise Failed("Couldn't reach GitHub to check for updates. Is this PC online?")
+    if not u.get("update"):
+        _cache.pop("update", None)
+        return "OBS Remote %s is the latest version." % u["version"]
+    installed = os.path.exists(os.path.join(core.ROOT, "unins000.exe"))
+    if installed:
+        with open(core.REOPEN_NOTE, "w", encoding="utf-8") as f:
+            f.write(u["latest"])
+    say("Downloading OBS Remote %s and checking it..." % u["latest"])
+    code, j = local_post(port, "/api/update", timeout=330)
+    if code != 200:
+        try:
+            os.remove(core.REOPEN_NOTE)
+        except OSError:
+            pass
+        raise Failed(j.get("error") or "The server said %d." % code)
+    _cache.pop("update", None)
+    if installed:
+        return ("Installing OBS Remote %s. This window closes for a moment and opens again by itself; phones "
+                "reconnect on their own." % j.get("version", u["latest"]))
+    return "Updated to OBS Remote %s. The server restarts by itself; phones reconnect on their own." % j.get("version", u["latest"])
+
+
 def act_uninstall():
     unins = os.path.join(core.ROOT, "unins000.exe")
     if os.path.exists(unins) and os.path.exists(os.path.join(core.ROOT, "runtime")):
@@ -386,6 +459,7 @@ ACTIONS = {
     "firewall": ("Opening the firewall to phones", act_firewall),
     "server": ("Starting OBS Remote", act_server),
     "uninstall": ("Uninstalling OBS Remote", act_uninstall),
+    "update": ("Updating OBS Remote", act_update),
 }
 
 

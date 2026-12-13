@@ -85,9 +85,13 @@ class HttpTests(unittest.TestCase):
         self.assertNotIn("<script>", login)  # the CSP allows no inline script there either
         self.assertNotRegex(login, r"<[^>]+\son[a-z]+\s*=")
 
-    def test_update_needs_a_session_and_the_header(self):
-        self.assertEqual(self.req("/api/update", "POST", {"X-OBS-Remote": "1"}, signed_in=False)[0], 401)
-        self.assertEqual(self.req("/api/update", "POST")[0], 403)  # no X-OBS-Remote: not the app's own page
+    def test_update_needs_the_header(self):
+        with mock.patch.object(server, "update_blocker", return_value="Not now."),                 mock.patch.object(server, "install_update") as inst:
+            self.assertEqual(self.req("/api/update", "POST")[0], 403)  # no X-OBS-Remote: not the app's own page
+            # signed in, or the setup window (a program on this PC: test_gate covers who else is refused)
+            self.assertEqual(self.req("/api/update", "POST", {"X-OBS-Remote": "1"})[0], 409)
+            self.assertEqual(self.req("/api/update", "POST", {"X-OBS-Remote": "1"}, signed_in=False)[0], 409)
+        inst.assert_not_called()
 
     def test_update_waits_while_live(self):
         with mock.patch.object(server, "update_blocker", return_value=None), \

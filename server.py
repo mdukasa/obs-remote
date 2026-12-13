@@ -595,7 +595,9 @@ PUBLIC_GET = {"/login.html", "/js/login.js", "/app.css", "/manifest.webmanifest"
               "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/apple-touch-icon.png", "/favicon.ico",
               "/api/health", "/api/session"}
 PUBLIC_POST = {"/api/login", "/api/logout"}
-LOCAL_ONLY = {"/api/phones", "/api/quit"}  # the setup window's calls; they check Handler.local() themselves
+# The setup window's calls: a program on this PC (Handler.local) needs no session for them. /api/phones and /api/quit
+# are refused to anyone else; /api/version and /api/update also serve signed-in phones (the app's Settings).
+LOCAL_ONLY = {"/api/phones", "/api/quit", "/api/version", "/api/update"}
 # Shown instead of www/login.html if a copy has none. Always 200: setup's start-up check (core.test_page) asks for /.
 LOGIN_MISSING = (b"<!DOCTYPE html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
                  b"<title>OBS Remote</title><p>Sign-in is turned on, but this copy of OBS Remote has no sign-in page. "
@@ -1111,7 +1113,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path == "/api/logout":
             return self.api_logout()
         if self.path == "/api/obs/start":
-            # Starting OBS needs the same key as Listen: proof the phone knows OBS's websocket password.
             if not self.signed_in():
                 return
             try:
@@ -1148,7 +1149,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.note_phone(name=str(form.get("name") or "")[:40] or None)
             return self.send_json(200, {"others": others})
         if self.path == "/api/youtube/golive":
-            # Fills in OBS's YouTube Broadcast Setup dialog on this PC (youtube.py). Same key as Start OBS.
+            # Fills in OBS's YouTube Broadcast Setup dialog on this PC (youtube.py). Needs a signed-in phone, as Start OBS does.
             if not self.signed_in():
                 return
             try:
@@ -1166,8 +1167,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if self.path != "/api/update":
             return self.send_json(403, {"error": "Not allowed"})
-        # Same key as Start OBS: without it, anything on the network could restart the server mid-service.
-        if not self.signed_in():
+        # A signed-in phone, or the setup window on this PC: nothing else may restart the server mid-service.
+        if not self.local() and not self.signed_in():
             return
         why = update_blocker() or obs_live()
         if why:
